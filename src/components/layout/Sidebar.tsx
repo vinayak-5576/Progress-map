@@ -9,6 +9,8 @@ import {
   FolderGit2,
   Briefcase,
   History,
+  Compass,
+  CalendarDays,
   Settings,
   ChevronRight,
   Target,
@@ -34,6 +36,8 @@ const navItems: NavItem[] = [
   { name: 'CS Fundamentals', path: '/cs-fundamentals', icon: BookOpen, weight: '10%' },
   { name: 'Flagship Projects', path: '/projects', icon: FolderGit2, weight: '5%' },
   { name: 'Internships & Drives', path: '/internships', icon: Briefcase, weight: '5%' },
+  { name: 'Guidance', path: '/guidance', icon: Compass },
+  { name: 'Timeline', path: '/timeline', icon: CalendarDays },
   { name: 'Settings', path: '/settings', icon: Settings },
 ];
 

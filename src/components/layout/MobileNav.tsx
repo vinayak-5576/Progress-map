@@ -10,6 +10,8 @@ import {
   FolderGit2,
   Briefcase,
   History,
+  Compass,
+  CalendarDays,
   Settings,
   X,
 } from 'lucide-react';
@@ -28,6 +30,8 @@ export const MobileNav: React.FC = () => {
   ];
 
   const moreItems = [
+    { name: 'Guidance', path: '/guidance', icon: Compass, desc: 'AI project playbook, ownership levels & role guide' },
+    { name: 'Timeline', path: '/timeline', icon: CalendarDays, desc: '2026–27 prep schedule & weekly time split' },
     { name: 'Daily Activity Log', path: '/activity', icon: History, desc: 'Timestamped log, extra DSA/videos & Excel export' },
     { name: 'Flagship Projects', path: '/projects', icon: FolderGit2, desc: 'Portfolio builds, GitHub repos & live demos' },
     { name: 'Internships & Drives', path: '/internships', icon: Briefcase, desc: '26 PDF roadmap programs & active applications' },
@@ -44,7 +48,7 @@ export const MobileNav: React.FC = () => {
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-sm transition-opacity"
             onClick={() => setIsMoreOpen(false)}
           />
-          <div className="relative z-10 w-full rounded-t-3xl border-t border-cream-300 bg-cream-50 p-6 shadow-2xl dark:border-navy-800 dark:bg-navy-900 animate-in slide-in-from-bottom duration-200">
+          <div className="relative z-10 w-full max-h-[82vh] overflow-y-auto rounded-t-3xl border-t border-cream-300 bg-cream-50 p-6 shadow-2xl dark:border-navy-800 dark:bg-navy-900 animate-in slide-in-from-bottom duration-200">
             <div className="flex items-center justify-between pb-4 border-b border-cream-200 dark:border-navy-800">
               <div>
                 <h3 className="font-serif text-lg font-bold text-navy-900 dark:text-cream-100">
