@@ -4,6 +4,7 @@ import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { MobileNav } from './MobileNav';
 import { PictureInPictureManager } from '../timer/PictureInPictureManager';
+import { DsaFocusDrawer } from '../dsa/DsaFocusDrawer';
 import { useAppStore } from '../../store/useAppStore';
 
 export const AppLayout: React.FC = () => {
@@ -36,6 +37,7 @@ export const AppLayout: React.FC = () => {
         </main>
       </div>
       <PictureInPictureManager />
+      <DsaFocusDrawer />
       <MobileNav />
     </div>
   );

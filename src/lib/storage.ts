@@ -25,6 +25,7 @@ import {
 } from './dateUtils';
 
 export interface NewDailyLogInput {
+  itemId?: string;
   area: ActivityArea;
   type: ActivityType;
   action: string;
@@ -32,14 +33,26 @@ export interface NewDailyLogInput {
   subtitle?: string;
   link?: string;
   notes?: string;
+  durationMinutes?: number;
   isManual?: boolean;
   date?: string; // Optional YYYY-MM-DD override for manual logs
   incrementActivity?: boolean;
 }
 
+export interface UpdateDsaItemOptions {
+  timeSpentSeconds?: number;
+  actionSource?: 'video' | 'practice' | 'article' | 'manual';
+}
+
 export interface ProgressRepo {
   getAll(): Promise<AppStateData>;
-  updateItem(itemId: string, status: ItemStatus, notes?: string): Promise<void>;
+  updateItem(
+    itemId: string,
+    status: ItemStatus,
+    notes?: string,
+    options?: UpdateDsaItemOptions
+  ): Promise<void>;
+  logDsaRevision(itemId: string, notes?: string, timeSpentSeconds?: number): Promise<void>;
   updateMilestoneConcept(milestoneId: string, conceptId: string, done: boolean): Promise<void>;
   updateMilestoneProof(
     milestoneId: string,
@@ -128,6 +141,7 @@ function buildDailyLogEntry(input: NewDailyLogInput): DailyLogEntry {
 
   return {
     id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    ...(input.itemId ? { itemId: input.itemId } : {}),
     timestamp: timestampIso,
     date: targetDate,
     day: dayName,
@@ -139,7 +153,31 @@ function buildDailyLogEntry(input: NewDailyLogInput): DailyLogEntry {
     ...(input.subtitle ? { subtitle: input.subtitle } : {}),
     ...(input.link ? { link: input.link } : {}),
     ...(input.notes ? { notes: input.notes } : {}),
+    ...(input.durationMinutes && input.durationMinutes > 0
+      ? { durationMinutes: input.durationMinutes }
+      : {}),
     ...(input.isManual ? { isManual: true } : {}),
+  };
+}
+
+/** Extract local YYYY-MM-DD from an ISO or YYYY-MM-DD completion string; null for placeholder strings. */
+function extractLocalYMD(dateStr?: string): string | null {
+  if (!dateStr || dateStr.toLowerCase().includes('excel')) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const parsed = new Date(dateStr);
+  if (isNaN(parsed.getTime())) return null;
+  return getLocalDateString(parsed);
+}
+
+function decrementActivityForDate(
+  activityLogs: Record<string, number>,
+  dateStr?: string
+): Record<string, number> {
+  const day = extractLocalYMD(dateStr);
+  if (!day || !activityLogs[day]) return activityLogs;
+  return {
+    ...activityLogs,
+    [day]: Math.max(0, activityLogs[day] - 1),
   };
 }
 
@@ -423,66 +461,92 @@ export class HybridProgressRepo implements ProgressRepo {
     });
   }
 
-  async updateItem(itemId: string, status: ItemStatus, notes?: string): Promise<void> {
+  async updateItem(
+    itemId: string,
+    status: ItemStatus,
+    notes?: string,
+    options?: UpdateDsaItemOptions
+  ): Promise<void> {
     const state = this.cachedState;
-    const existing = state.dsaItems[itemId] || { status: 'pending' };
+    const existing = state.dsaItems[itemId] || { status: 'pending' as ItemStatus };
     const nowDate = new Date();
     const now = nowDate.toISOString();
     const today = getLocalDateString(nowDate);
+    const addedSeconds = Math.max(0, Math.round(options?.timeSpentSeconds || 0));
+    const totalSeconds = (existing.timeSpentSeconds || 0) + addedSeconds;
+    const durationMinutes = addedSeconds >= 60 ? Math.round(addedSeconds / 60) : undefined;
 
     let startedAt = existing.startedAt;
     let completedAt = existing.completedAt;
-
-    if (status === 'in_progress') {
-      if (!startedAt) startedAt = now;
-      completedAt = undefined;
-    } else if (status === 'completed') {
-      if (!startedAt) startedAt = now;
-      completedAt = now;
-    } else if (status === 'pending') {
-      startedAt = undefined;
-      completedAt = undefined;
-    }
-
-    const updated = {
-      ...existing,
-      status,
-      notes: notes !== undefined ? notes : existing.notes,
-      startedAt,
-      completedAt,
-    };
-
-    const nextDsaItems = {
-      ...state.dsaItems,
-      [itemId]: updated,
-    };
+    let creditedAttemptDate = existing.creditedAttemptDate;
+    let creditedCompletionDate = existing.creditedCompletionDate;
 
     const meta = DSA_ITEM_META_MAP[itemId];
     let logInput: NewDailyLogInput | null = null;
     let activityDelta = 0;
 
-    if (status === 'completed' && existing.status !== 'completed') {
-      activityDelta = 1;
+    if (status === 'in_progress') {
+      if (!startedAt) startedAt = now;
+      completedAt = undefined;
+
+      // Award +1 Heatmap & Streak credit once per item per day for genuine attempt effort
+      if (creditedAttemptDate !== today) {
+        creditedAttemptDate = today;
+        if (creditedCompletionDate !== today) {
+          activityDelta = 1;
+        }
+      }
+
+      if (existing.status !== 'in_progress' || addedSeconds >= 10) {
+        logInput = {
+          itemId,
+          area: 'DSA',
+          type: 'dsa_started',
+          action:
+            existing.status === 'completed'
+              ? 'Reopened DSA Problem'
+              : existing.status === 'in_progress'
+              ? 'Attempted / Continued Practice'
+              : 'Attempted / In Progress',
+          title: meta?.title || itemId,
+          subtitle: meta ? `${meta.sectionTitle} • ${meta.subsectionTitle}` : undefined,
+          link: meta?.practice || meta?.video || meta?.article,
+          notes: notes !== undefined ? notes : existing.notes,
+          durationMinutes,
+        };
+      }
+    } else if (status === 'completed') {
+      if (!startedAt) startedAt = now;
+      completedAt = existing.status === 'completed' && existing.completedAt ? existing.completedAt : now;
+
+      if (existing.status !== 'completed') {
+        // Avoid double-counting if the same item already earned an attempt credit today
+        if (creditedCompletionDate !== today && creditedAttemptDate !== today) {
+          activityDelta = 1;
+        }
+        creditedCompletionDate = today;
+
+        const isVideoFocus = options?.actionSource === 'video' || meta?.isTheory;
+        logInput = {
+          itemId,
+          area: 'DSA',
+          type: isVideoFocus ? 'video_watched' : 'dsa_solved',
+          action: isVideoFocus ? 'Completed DSA Topic' : 'Solved DSA Problem',
+          title: meta?.title || itemId,
+          subtitle: meta ? `${meta.sectionTitle} • ${meta.subsectionTitle}` : undefined,
+          link: meta?.practice || meta?.video || meta?.article,
+          notes: notes !== undefined ? notes : existing.notes,
+          durationMinutes,
+        };
+      }
+    } else if (status === 'pending') {
+      startedAt = undefined;
+      completedAt = undefined;
+    }
+
+    if (!logInput && notes !== undefined && notes.trim() && notes !== existing.notes) {
       logInput = {
-        area: 'DSA',
-        type: meta?.isTheory ? 'video_watched' : 'dsa_solved',
-        action: meta?.isTheory ? 'Completed DSA Topic' : 'Solved DSA Problem',
-        title: meta?.title || itemId,
-        subtitle: meta ? `${meta.sectionTitle} • ${meta.subsectionTitle}` : undefined,
-        link: meta?.practice || meta?.video || meta?.article,
-        notes: updated.notes,
-      };
-    } else if (status === 'in_progress' && existing.status === 'pending') {
-      logInput = {
-        area: 'DSA',
-        type: 'dsa_started',
-        action: 'Started DSA Topic',
-        title: meta?.title || itemId,
-        subtitle: meta ? `${meta.sectionTitle} • ${meta.subsectionTitle}` : undefined,
-        link: meta?.practice || meta?.video || meta?.article,
-      };
-    } else if (notes !== undefined && notes.trim() && notes !== existing.notes) {
-      logInput = {
+        itemId,
         area: 'DSA',
         type: 'other',
         action: 'Updated DSA Note',
@@ -492,16 +556,104 @@ export class HybridProgressRepo implements ProgressRepo {
       };
     }
 
-    const { dailyLogs, activityLogs } = this.withAppendedLog(state, logInput, activityDelta);
-    if (activityDelta > 0 && !logInput) {
+    let { dailyLogs, activityLogs } = this.withAppendedLog(state, logInput, activityDelta);
+
+    // Revert heatmap credit cleanly if user unchecked a completed or attempted item
+    if (existing.status === 'completed' && status === 'in_progress') {
+      if (creditedAttemptDate !== today) {
+        const compDay = creditedCompletionDate || extractLocalYMD(existing.completedAt);
+        if (compDay) {
+          activityLogs = decrementActivityForDate(activityLogs, compDay);
+        }
+      }
+      creditedCompletionDate = undefined;
+    } else if (status === 'pending') {
+      if (existing.status === 'completed') {
+        const compDay = creditedCompletionDate || extractLocalYMD(existing.completedAt);
+        if (compDay) {
+          activityLogs = decrementActivityForDate(activityLogs, compDay);
+        }
+      } else if (existing.status === 'in_progress' && creditedAttemptDate) {
+        activityLogs = decrementActivityForDate(activityLogs, creditedAttemptDate);
+      }
+      creditedAttemptDate = undefined;
+      creditedCompletionDate = undefined;
+    } else if (activityDelta > 0 && !logInput) {
       activityLogs[today] = (activityLogs[today] || 0) + activityDelta;
     }
+
+    const updated = {
+      ...existing,
+      status,
+      notes: notes !== undefined ? notes : existing.notes,
+      startedAt,
+      completedAt,
+      ...(totalSeconds > 0 ? { timeSpentSeconds: totalSeconds } : {}),
+      ...(creditedAttemptDate ? { creditedAttemptDate } : {}),
+      ...(creditedCompletionDate ? { creditedCompletionDate } : {}),
+    };
+
+    if (status !== 'completed') {
+      delete updated.completedAt;
+      delete updated.creditedCompletionDate;
+    }
+    if (status === 'pending') {
+      delete updated.startedAt;
+      delete updated.creditedAttemptDate;
+    }
+
+    const nextDsaItems = {
+      ...state.dsaItems,
+      [itemId]: updated,
+    };
 
     this.saveState({
       ...state,
       dsaItems: nextDsaItems,
       activityLogs,
       dailyLogs,
+    });
+  }
+
+  async logDsaRevision(itemId: string, notes?: string, timeSpentSeconds = 0): Promise<void> {
+    const state = this.cachedState;
+    const existing = state.dsaItems[itemId] || { status: 'completed' as ItemStatus };
+    const now = new Date().toISOString();
+    const addedSeconds = Math.max(0, Math.round(timeSpentSeconds));
+    const durationMinutes = addedSeconds >= 60 ? Math.round(addedSeconds / 60) : undefined;
+    const meta = DSA_ITEM_META_MAP[itemId];
+
+    const updated = {
+      ...existing,
+      notes: notes !== undefined ? notes : existing.notes,
+      lastReviewedAt: now,
+      revisionCount: (existing.revisionCount || 0) + 1,
+      timeSpentSeconds: (existing.timeSpentSeconds || 0) + addedSeconds,
+    };
+
+    const { dailyLogs, activityLogs } = this.withAppendedLog(
+      state,
+      {
+        area: 'DSA',
+        type: 'dsa_revision',
+        action: 'Revised DSA Problem',
+        title: meta?.title || itemId,
+        subtitle: meta ? `${meta.sectionTitle} • ${meta.subsectionTitle}` : undefined,
+        link: meta?.practice || meta?.video || meta?.article,
+        notes: updated.notes,
+        durationMinutes,
+      },
+      1
+    );
+
+    this.saveState({
+      ...state,
+      dsaItems: {
+        ...state.dsaItems,
+        [itemId]: updated,
+      },
+      dailyLogs,
+      activityLogs,
     });
   }
 
@@ -517,18 +669,21 @@ export class HybridProgressRepo implements ProgressRepo {
     );
 
     const area: ActivityArea = milestone.areaId === 'development' ? 'Development' : 'AI & Tools';
-    const logInput: NewDailyLogInput | null =
-      done && targetConcept && !targetConcept.done
-        ? {
-            area,
-            type: 'concept_completed',
-            action: `Completed ${area} Topic`,
-            title: targetConcept.label,
-            subtitle: `Milestone ${milestone.order}: ${milestone.title}`,
-          }
-        : null;
+    const newlyDone = Boolean(done && targetConcept && !targetConcept.done);
+    const logInput: NewDailyLogInput | null = newlyDone
+      ? {
+          area,
+          type: 'concept_completed',
+          action: `Completed ${area} Topic`,
+          title: targetConcept!.label,
+          subtitle: `Milestone ${milestone.order}: ${milestone.title}`,
+        }
+      : null;
 
-    const { dailyLogs, activityLogs } = this.withAppendedLog(state, logInput, done ? 1 : 0);
+    let { dailyLogs, activityLogs } = this.withAppendedLog(state, logInput, newlyDone ? 1 : 0);
+    if (!done && targetConcept?.done) {
+      activityLogs = decrementActivityForDate(activityLogs, targetConcept.completedAt);
+    }
 
     this.saveState({
       ...state,
@@ -614,7 +769,10 @@ export class HybridProgressRepo implements ProgressRepo {
         }
       : null;
 
-    const { dailyLogs, activityLogs } = this.withAppendedLog(state, logInput, newlyDone ? 1 : 0);
+    let { dailyLogs, activityLogs } = this.withAppendedLog(state, logInput, newlyDone ? 1 : 0);
+    if (!completed && targetTopic?.completed) {
+      activityLogs = decrementActivityForDate(activityLogs, targetTopic.completedAt);
+    }
 
     this.saveState({
       ...state,

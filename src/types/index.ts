@@ -147,6 +147,7 @@ export type ActivityArea =
 export type ActivityType =
   | 'dsa_solved'
   | 'dsa_started'
+  | 'dsa_revision'
   | 'video_watched'
   | 'article_read'
   | 'practice_opened'
@@ -162,6 +163,7 @@ export type ActivityType =
 
 export interface DailyLogEntry {
   id: string;
+  itemId?: string;
   timestamp: string; // ISO timestamp
   date: string; // Local YYYY-MM-DD
   day: string; // e.g. "Tuesday"
@@ -173,16 +175,24 @@ export interface DailyLogEntry {
   subtitle?: string;
   link?: string;
   notes?: string;
+  durationMinutes?: number;
   isManual?: boolean;
 }
 
+export interface DsaItemProgress {
+  status: ItemStatus;
+  notes?: string;
+  startedAt?: string;
+  completedAt?: string;
+  timeSpentSeconds?: number;
+  lastReviewedAt?: string;
+  revisionCount?: number;
+  creditedAttemptDate?: string;
+  creditedCompletionDate?: string;
+}
+
 export interface AppStateData {
-  dsaItems: Record<string, {
-    status: ItemStatus;
-    notes?: string;
-    startedAt?: string;
-    completedAt?: string;
-  }>;
+  dsaItems: Record<string, DsaItemProgress>;
   milestones: Record<string, Milestone>;
   csFundTopics: CsFundTopic[];
   projects: ProjectItem[];

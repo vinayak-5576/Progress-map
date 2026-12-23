@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
   AppStateData,
+  Item,
   ItemStatus,
   ProjectItem,
   JobApplication,
@@ -10,9 +11,82 @@ import {
   StudySession,
   DailyLogEntry,
 } from '../types';
-import { progressRepo, NewDailyLogInput } from '../lib/storage';
-import { getLocalDateString } from '../lib/dateUtils';
+import { progressRepo, NewDailyLogInput, UpdateDsaItemOptions } from '../lib/storage';
+import { getLocalDateString, parseLocalYMD } from '../lib/dateUtils';
 import dsaData from '../data/dsa.json';
+
+export type FocusDrawerTab = 'practice' | 'video' | 'article' | 'notes';
+
+export interface HeatmapDayCell {
+  date: string;
+  count: number;
+  dayName: string;
+  attempts: number;
+  revisions: number;
+  studyMinutes: number;
+  isAttemptOnly: boolean;
+  isFuture?: boolean;
+  isPadding?: boolean;
+}
+
+export interface GitHubHeatmapWeek {
+  weekIndex: number;
+  days: HeatmapDayCell[];
+}
+
+export interface GitHubHeatmapData {
+  startDate: string;
+  endDate: string;
+  weeks: GitHubHeatmapWeek[];
+  monthLabels: Array<{ label: string; weekIndex: number }>;
+  totalEfforts: number;
+  activeDays: number;
+  availableYears: number[];
+}
+
+export interface ActiveFocusSession {
+  item: Item;
+  initialTab: FocusDrawerTab;
+  openedAt: number;
+  launchedExternal: boolean;
+}
+
+function buildHeatmapCell(
+  d: Date,
+  logs: Record<string, number>,
+  dailyLogs: DailyLogEntry[],
+  studySessions: StudySession[]
+): HeatmapDayCell {
+  const dateStr = getLocalDateString(d);
+  const count = logs[dateStr] || 0;
+  const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
+
+  const attempts = dailyLogs.filter(
+    (l) => l.date === dateStr && l.type === 'dsa_started'
+  ).length;
+  const revisions = dailyLogs.filter(
+    (l) => l.date === dateStr && l.type === 'dsa_revision'
+  ).length;
+  const completionsOrStudy = dailyLogs.filter(
+    (l) => l.date === dateStr && l.type !== 'dsa_started' && l.type !== 'other'
+  ).length;
+  const studyMinutes = studySessions
+    .filter((s) => s.date === dateStr)
+    .reduce((acc, s) => acc + (s.minutes || 0), 0);
+
+  const isAttemptOnly =
+    count > 0 && attempts > 0 && completionsOrStudy === 0 && studyMinutes === 0;
+
+  return {
+    date: dateStr,
+    count,
+    dayName,
+    attempts,
+    revisions,
+    studyMinutes,
+    isAttemptOnly,
+  };
+}
 
 export interface TrackRecommendation {
   id: string; // 'dsa' | 'development' | 'ai-tools' | 'cs-fundamentals' | 'projects'
@@ -35,14 +109,27 @@ interface AppStoreState {
   isLoading: boolean;
   selectedTrackId: string;
   isSidebarCollapsed: boolean;
+  focusSession: ActiveFocusSession | null;
 
   // Actions
   init: () => Promise<void>;
   toggleSidebarCollapsed: () => void;
+  openFocusSession: (
+    item: Item,
+    initialTab?: FocusDrawerTab,
+    launchedExternal?: boolean
+  ) => void;
+  closeFocusSession: () => void;
   setDsaTracks: (tracks: DsaTrack[]) => void;
   setSelectedTrackId: (trackId: string) => void;
   toggleDsaItem: (itemId: string, currentStatus: ItemStatus) => Promise<void>;
-  setDsaItemStatus: (itemId: string, status: ItemStatus) => Promise<void>;
+  setDsaItemStatus: (
+    itemId: string,
+    status: ItemStatus,
+    notes?: string,
+    options?: UpdateDsaItemOptions
+  ) => Promise<void>;
+  logDsaRevision: (itemId: string, notes?: string, timeSpentSeconds?: number) => Promise<void>;
   updateDsaNotes: (itemId: string, notes: string) => Promise<void>;
   toggleMilestoneConcept: (milestoneId: string, conceptId: string) => Promise<void>;
   updateMilestoneProof: (
@@ -82,7 +169,8 @@ interface AppStoreState {
     exploreNextTracks: TrackRecommendation[];
     allCoreTracks: TrackRecommendation[];
   };
-  get30DayActivity: () => { date: string; count: number; dayName: string }[];
+  get30DayActivity: () => HeatmapDayCell[];
+  getGitHubHeatmap: (view?: 'journey' | number) => GitHubHeatmapData;
   getWeeklyActivity: () => { day: string; date: string; count: number }[];
   getTodayStudyMinutes: () => number;
   getWeekStudyMinutes: () => number;
@@ -102,6 +190,22 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     typeof window !== 'undefined'
       ? localStorage.getItem('placement_sidebar_collapsed') === 'true'
       : false,
+  focusSession: null,
+
+  openFocusSession: (item, initialTab = 'practice', launchedExternal = false) => {
+    set({
+      focusSession: {
+        item,
+        initialTab,
+        openedAt: Date.now(),
+        launchedExternal,
+      },
+    });
+  },
+
+  closeFocusSession: () => {
+    set({ focusSession: null });
+  },
 
   toggleSidebarCollapsed: () => {
     const next = !get().isSidebarCollapsed;
@@ -154,8 +258,17 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     await progressRepo.updateItem(itemId, nextStatus);
   },
 
-  setDsaItemStatus: async (itemId: string, status: ItemStatus) => {
-    await progressRepo.updateItem(itemId, status);
+  setDsaItemStatus: async (
+    itemId: string,
+    status: ItemStatus,
+    notes?: string,
+    options?: UpdateDsaItemOptions
+  ) => {
+    await progressRepo.updateItem(itemId, status, notes, options);
+  },
+
+  logDsaRevision: async (itemId: string, notes?: string, timeSpentSeconds?: number) => {
+    await progressRepo.logDsaRevision(itemId, notes, timeSpentSeconds);
   },
 
   updateDsaNotes: async (itemId: string, notes: string) => {
@@ -809,20 +922,147 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   get30DayActivity: () => {
-    const logs = get().data?.activityLogs || {};
-    const result = [];
+    const data = get().data;
+    const logs = data?.activityLogs || {};
+    const dailyLogs = data?.dailyLogs || [];
+    const studySessions = data?.studySessions || [];
+    const result: HeatmapDayCell[] = [];
     const today = new Date();
 
     for (let i = 29; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      const dateStr = getLocalDateString(d);
-      const count = logs[dateStr] || 0;
-      const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
-      result.push({ date: dateStr, count, dayName });
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i, 12, 0, 0);
+      result.push(buildHeatmapCell(d, logs, dailyLogs, studySessions));
     }
 
     return result;
+  },
+
+  getGitHubHeatmap: (view: 'journey' | number = 'journey'): GitHubHeatmapData => {
+    const data = get().data;
+    const logs = data?.activityLogs || {};
+    const dailyLogs = data?.dailyLogs || [];
+    const studySessions = data?.studySessions || [];
+
+    const now = new Date();
+    const todayNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0);
+    const todayStr = getLocalDateString(todayNoon);
+
+    // Anchor journey start at Nov 1, 2026 (or earlier if user has older logs)
+    const defaultStart = '2026-11-01';
+    const allDates = [
+      ...Object.keys(logs).filter((k) => logs[k] > 0),
+      ...dailyLogs.map((l) => l.date),
+      ...studySessions.map((s) => s.date),
+    ].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+
+    let anchorStartStr = defaultStart;
+    if (allDates.length > 0) {
+      const earliest = allDates.sort()[0];
+      if (earliest < defaultStart) {
+        anchorStartStr = `${earliest.slice(0, 7)}-01`;
+      }
+    }
+
+    const anchorStartDate = parseLocalYMD(anchorStartStr);
+    const minYear = Math.min(2026, anchorStartDate.getFullYear());
+    const maxYear = Math.max(2026, todayNoon.getFullYear());
+    const availableYears: number[] = [];
+    for (let y = minYear; y <= maxYear; y++) {
+      availableYears.push(y);
+    }
+
+    let rangeStart: Date;
+    let rangeEnd: Date;
+
+    if (typeof view === 'number') {
+      rangeStart = new Date(view, 0, 1, 12, 0, 0);
+      rangeEnd = new Date(view, 11, 31, 12, 0, 0);
+    } else {
+      rangeStart = anchorStartDate;
+      const oneYearHorizon = new Date(
+        anchorStartDate.getFullYear() + 1,
+        anchorStartDate.getMonth(),
+        0,
+        12,
+        0,
+        0
+      );
+      rangeEnd = todayNoon > oneYearHorizon ? todayNoon : oneYearHorizon;
+    }
+
+    const gridStart = new Date(
+      rangeStart.getFullYear(),
+      rangeStart.getMonth(),
+      rangeStart.getDate() - rangeStart.getDay(),
+      12,
+      0,
+      0
+    );
+    const gridEnd = new Date(
+      rangeEnd.getFullYear(),
+      rangeEnd.getMonth(),
+      rangeEnd.getDate() + (6 - rangeEnd.getDay()),
+      12,
+      0,
+      0
+    );
+
+    const weeks: GitHubHeatmapWeek[] = [];
+    const monthLabels: Array<{ label: string; weekIndex: number }> = [];
+    let totalEfforts = 0;
+    let activeDays = 0;
+    let lastLabeledMonth = '';
+
+    const cursor = new Date(gridStart);
+    let weekIndex = 0;
+
+    while (cursor <= gridEnd) {
+      const days: HeatmapDayCell[] = [];
+
+      for (let dow = 0; dow < 7; dow++) {
+        const curDate = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), 12, 0, 0);
+        const curStr = getLocalDateString(curDate);
+        const isPadding = curDate < rangeStart || curDate > rangeEnd;
+        const isFuture = curStr > todayStr;
+
+        const cell = buildHeatmapCell(curDate, logs, dailyLogs, studySessions);
+        cell.isPadding = isPadding;
+        cell.isFuture = isFuture;
+
+        if (!isPadding && !isFuture) {
+          totalEfforts += cell.count;
+          if (cell.count > 0) activeDays++;
+        }
+
+        const monthKey = `${curDate.getFullYear()}-${curDate.getMonth()}`;
+        if (!isPadding && monthKey !== lastLabeledMonth && (curDate.getDate() <= 7 || weekIndex === 0)) {
+          lastLabeledMonth = monthKey;
+          const label =
+            curDate.getMonth() === 0 || weekIndex === 0
+              ? `${curDate.toLocaleDateString('en-US', { month: 'short' })} '${String(
+                  curDate.getFullYear()
+                ).slice(-2)}`
+              : curDate.toLocaleDateString('en-US', { month: 'short' });
+          monthLabels.push({ label, weekIndex });
+        }
+
+        days.push(cell);
+        cursor.setDate(cursor.getDate() + 1);
+      }
+
+      weeks.push({ weekIndex, days });
+      weekIndex++;
+    }
+
+    return {
+      startDate: getLocalDateString(rangeStart),
+      endDate: getLocalDateString(rangeEnd),
+      weeks,
+      monthLabels,
+      totalEfforts,
+      activeDays,
+      availableYears,
+    };
   },
 
   getWeeklyActivity: () => {

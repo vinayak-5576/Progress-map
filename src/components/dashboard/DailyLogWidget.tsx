@@ -12,6 +12,7 @@ import {
   Code2,
   Sparkles,
   BookOpen,
+  RefreshCw,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { DailyLogEntry } from '../../types';
@@ -28,6 +29,10 @@ function getActivityIcon(entry: DailyLogEntry) {
     case 'extra_dsa':
     case 'practice_opened':
       return <Code2 className="h-3.5 w-3.5 text-coral-500 shrink-0" />;
+    case 'dsa_revision':
+      return <RefreshCw className="h-3.5 w-3.5 text-coral-500 shrink-0" />;
+    case 'dsa_started':
+      return <Clock className="h-3.5 w-3.5 text-amber-500 shrink-0" />;
     case 'concept_completed':
     case 'proof_completed':
     case 'cs_topic_completed':
@@ -162,6 +167,11 @@ export const DailyLogWidget: React.FC = () => {
                     <span className="font-bold text-navy-900 dark:text-cream-100 truncate max-w-[300px] sm:max-w-[420px]">
                       {entry.title}
                     </span>
+                    {entry.durationMinutes && entry.durationMinutes > 0 && (
+                      <span className="rounded-md bg-navy-900/5 px-1.5 py-0.5 text-[10px] font-semibold text-navy-600 dark:bg-cream-100/10 dark:text-cream-300">
+                        {entry.durationMinutes}m
+                      </span>
+                    )}
                   </div>
                   {(entry.subtitle || entry.notes) && (
                     <p className="text-[11px] text-navy-600/70 dark:text-cream-300/60 truncate mt-0.5">

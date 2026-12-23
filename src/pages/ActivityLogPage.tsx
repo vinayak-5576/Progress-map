@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   History,
   Plus,
@@ -14,6 +15,7 @@ import {
   Clock,
   BookOpen,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { ActivityArea, DailyLogEntry } from '../types';
@@ -41,6 +43,10 @@ function getEntryIcon(entry: DailyLogEntry) {
     case 'extra_dsa':
     case 'practice_opened':
       return <Code2 className="h-4 w-4 text-coral-500 shrink-0" />;
+    case 'dsa_revision':
+      return <RefreshCw className="h-4 w-4 text-coral-500 shrink-0" />;
+    case 'dsa_started':
+      return <Clock className="h-4 w-4 text-amber-500 shrink-0" />;
     case 'concept_completed':
     case 'proof_completed':
     case 'cs_topic_completed':
@@ -55,13 +61,21 @@ function getEntryIcon(entry: DailyLogEntry) {
 
 export const ActivityLogPage: React.FC = () => {
   const { data, dsaTracks, getDailyLogs, deleteDailyLog } = useAppStore();
+  const [searchParams] = useSearchParams();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [areaFilter, setAreaFilter] = useState<'All' | ActivityArea>('All');
   const [onlyManual, setOnlyManual] = useState(false);
-  const [dateFilter, setDateFilter] = useState('');
+  const [dateFilter, setDateFilter] = useState(() => searchParams.get('date') || '');
   const [toastMsg, setToastMsg] = useState('');
+
+  useEffect(() => {
+    const paramDate = searchParams.get('date');
+    if (paramDate) {
+      setDateFilter(paramDate);
+    }
+  }, [searchParams]);
 
   const allLogs = getDailyLogs();
   const todayStr = getLocalDateString();
@@ -348,6 +362,11 @@ export const ActivityLogPage: React.FC = () => {
                           <span className="font-semibold text-navy-600/80 dark:text-cream-300/70">
                             {entry.action}
                           </span>
+                          {entry.durationMinutes && entry.durationMinutes > 0 && (
+                            <span className="rounded-md bg-navy-900/5 px-1.5 py-0.5 text-[10px] font-semibold text-navy-700 dark:bg-cream-100/10 dark:text-cream-300">
+                              {entry.durationMinutes}m spent
+                            </span>
+                          )}
                         </div>
 
                         <div className="mt-1 font-bold text-sm text-navy-900 dark:text-cream-100 break-words">

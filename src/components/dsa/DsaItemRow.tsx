@@ -15,6 +15,7 @@ import {
 import { Item, ItemStatus } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { getLocalDateString } from '../../lib/dateUtils';
+import { launchSidePopup } from './DsaFocusDrawer';
 
 interface DsaItemRowProps {
   item: Item;
@@ -58,7 +59,13 @@ function formatStatusBadge(status: ItemStatus, completedAt?: string, startedAt?:
 }
 
 export const DsaItemRow: React.FC<DsaItemRowProps> = ({ item }) => {
-  const { data, toggleDsaItem, setDsaItemStatus, updateDsaNotes, logActivity } = useAppStore();
+  const {
+    data,
+    toggleDsaItem,
+    setDsaItemStatus,
+    updateDsaNotes,
+    openFocusSession,
+  } = useAppStore();
 
   const userOverride = data?.dsaItems[item.id];
   const currentStatus: ItemStatus = userOverride?.status || item.status || 'pending';
@@ -75,43 +82,27 @@ export const DsaItemRow: React.FC<DsaItemRowProps> = ({ item }) => {
     toggleDsaItem(item.id, currentStatus);
   };
 
-  const handleResourceClick = (kind: 'practice' | 'video' | 'article', url?: string, label?: string) => {
-    // Automatically log exact timestamp, date, and day for watching video / reading article / opening practice
-    if (kind === 'video') {
-      logActivity({
-        area: 'DSA',
-        type: 'video_watched',
-        action: 'Watched DSA Video',
-        title: item.title,
-        subtitle: item.difficulty ? `Difficulty: ${item.difficulty}` : undefined,
-        link: url,
-        incrementActivity: true,
-      });
-    } else if (kind === 'article') {
-      logActivity({
-        area: 'DSA',
-        type: 'article_read',
-        action: 'Read DSA Article',
-        title: item.title,
-        link: url,
-        incrementActivity: false,
-      });
-    } else {
-      logActivity({
-        area: 'DSA',
-        type: 'practice_opened',
-        action: `Opened ${label || 'Practice'} Problem`,
-        title: item.title,
-        subtitle: item.difficulty ? `Difficulty: ${item.difficulty}` : undefined,
-        link: url,
-        incrementActivity: false,
-      });
+  const handleOpenPractice = () => {
+    let launched = false;
+    if (item.links.practice && typeof window !== 'undefined') {
+      if (window.innerWidth >= 768) {
+        launched = launchSidePopup(item.links.practice);
+      } else {
+        const w = window.open(item.links.practice, '_blank', 'noopener,noreferrer');
+        launched = Boolean(w);
+      }
     }
+    // Opens the Focus Companion Drawer without faking any heatmap credit or status change
+    openFocusSession(item, 'practice', launched);
+  };
 
-    // Automatically transition to in_progress and record startedAt when user opens video or practice
-    if (currentStatus === 'pending') {
-      setDsaItemStatus(item.id, 'in_progress');
-    }
+  const handleOpenVideo = () => {
+    // Embeds YouTube inside the Focus Drawer; heatmap only updates if user clicks Mark Completed
+    openFocusSession(item, 'video', false);
+  };
+
+  const handleOpenArticle = () => {
+    openFocusSession(item, 'article', false);
   };
 
   const handleStatusSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -178,15 +169,18 @@ export const DsaItemRow: React.FC<DsaItemRowProps> = ({ item }) => {
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`font-medium text-sm leading-snug break-words ${
+              <button
+                type="button"
+                onClick={() => openFocusSession(item, item.links.practice ? 'practice' : 'video', false)}
+                className={`text-left font-medium text-sm leading-snug break-words hover:text-coral-500 transition ${
                   currentStatus === 'completed'
                     ? 'line-through text-navy-600/70 dark:text-cream-300/60'
                     : 'text-navy-900 dark:text-cream-100'
                 }`}
+                title="Open Focus Workspace to solve, take notes, or revisit"
               >
                 {item.title}
-              </span>
+              </button>
 
               {/* Difficulty tag */}
               {item.difficulty && (
@@ -254,22 +248,20 @@ export const DsaItemRow: React.FC<DsaItemRowProps> = ({ item }) => {
           <div className="flex items-center gap-1.5 flex-wrap min-w-0">
             {/* Practice link button (LeetCode / GFG / Code360) */}
             {item.links.practice ? (
-              <a
-                href={item.links.practice}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => handleResourceClick('practice', item.links.practice, platform.name)}
+              <button
+                type="button"
+                onClick={handleOpenPractice}
                 className={`inline-flex items-center gap-1 rounded-xl border px-2 sm:px-2.5 py-1 text-xs font-semibold shadow-xs transition ${platform.color}`}
-                title={item.links.practiceTitle || `Solve on ${platform.name} (marks as In Progress)`}
+                title={item.links.practiceTitle || `Open ${platform.name} + Focus Companion Drawer`}
               >
                 <Code2 className="h-3.5 w-3.5 shrink-0" />
                 <span>{platform.name}</span>
                 <ExternalLink className="hidden sm:inline h-3 w-3 opacity-60 shrink-0" />
-              </a>
+              </button>
             ) : item.links.isTheory ? (
               <span
                 className="inline-flex items-center gap-1 rounded-xl border border-cream-300/80 bg-cream-100 px-2 py-1 text-[11px] font-medium text-navy-600 dark:border-navy-700 dark:bg-navy-850 dark:text-cream-300"
-                title="Theory topic: watch YouTube video"
+                title="Theory topic: watch YouTube video in Focus Drawer"
               >
                 <BookOpen className="h-3 w-3 text-coral-500 shrink-0" />
                 <span>Theory</span>
@@ -278,34 +270,28 @@ export const DsaItemRow: React.FC<DsaItemRowProps> = ({ item }) => {
 
             {/* YouTube Video Link button */}
             {item.links.video ? (
-              <a
-                href={item.links.video}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => handleResourceClick('video', item.links.video)}
+              <button
+                type="button"
+                onClick={handleOpenVideo}
                 className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2 sm:px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-900/50 shadow-xs transition"
-                title="Watch video explanation (auto-logs activity & marks In Progress)"
+                title="Watch video inside Focus Companion Drawer"
               >
                 <Youtube className="h-3.5 w-3.5 text-red-600 dark:text-red-400 shrink-0" />
                 <span className="hidden md:inline">Video</span>
-                <ExternalLink className="hidden sm:inline h-3 w-3 opacity-60 shrink-0" />
-              </a>
+              </button>
             ) : null}
 
             {/* Article / Editorial link button */}
             {item.links.article ? (
-              <a
-                href={item.links.article}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => handleResourceClick('article', item.links.article)}
+              <button
+                type="button"
+                onClick={handleOpenArticle}
                 className="inline-flex items-center gap-1 rounded-xl border border-cream-300 bg-cream-100 px-2 sm:px-2.5 py-1 text-xs font-semibold text-navy-800 hover:bg-cream-200 dark:border-navy-700 dark:bg-navy-800 dark:text-cream-200 dark:hover:bg-navy-700 shadow-xs transition"
-                title={item.links.articleTitle || 'Read editorial article (auto-logs activity)'}
+                title={item.links.articleTitle || 'Read editorial in Focus Companion Drawer'}
               >
                 <FileText className="h-3.5 w-3.5 text-coral-500 shrink-0" />
                 <span className="hidden md:inline">Article</span>
-                <ExternalLink className="hidden sm:inline h-3 w-3 opacity-60 shrink-0" />
-              </a>
+              </button>
             ) : null}
 
             {/* Notes Toggle Button */}

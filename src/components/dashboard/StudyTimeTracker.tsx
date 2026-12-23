@@ -201,108 +201,54 @@ export const StudyTimeTracker: React.FC = () => {
         </div>
       )}
 
-      {/* Main 2-Column Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column (7 cols): Category Breakdown & Recent Entries */}
-        <div className="lg:col-span-7 space-y-6">
-          {/* Card: Category Breakdown */}
-          <div className="rounded-3xl border border-cream-300/80 bg-cream-50 p-6 shadow-soft dark:border-navy-800 dark:bg-navy-900">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Clock className="h-5 w-5 text-coral-500" />
-                <h3 className="font-serif text-lg font-bold text-navy-900 dark:text-cream-100">
-                  Study Hours Breakdown
-                </h3>
-              </div>
-              <span className="text-xs font-bold text-navy-600/80 dark:text-cream-300/70">
-                Total: <strong className="text-coral-500">{formatMinutes(totalMins)}</strong>
-              </span>
+      {/* Top Row: Study Hours Breakdown (7 cols) + Compact Focus Timer (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column (7 cols): Category Breakdown */}
+        <div className="lg:col-span-7 rounded-3xl border border-cream-300/80 bg-cream-50 p-6 shadow-soft dark:border-navy-800 dark:bg-navy-900">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <Clock className="h-5 w-5 text-coral-500" />
+              <h3 className="font-serif text-lg font-bold text-navy-900 dark:text-cream-100">
+                Study Hours Breakdown
+              </h3>
             </div>
+            <span className="text-xs font-bold text-navy-600/80 dark:text-cream-300/70">
+              Total: <strong className="text-coral-500">{formatMinutes(totalMins)}</strong>
+            </span>
+          </div>
 
-            {/* Category Bars */}
-            <div className="space-y-3">
-              {breakdown.map((item) => (
-                <div key={item.category} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-navy-800 dark:text-cream-200">
-                      {item.category}
-                    </span>
-                    <span className="text-navy-600/70 dark:text-cream-300/60 font-mono text-[11px]">
-                      {formatMinutes(item.minutes)} ({item.percentage}%)
-                    </span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-cream-200 dark:bg-navy-800">
-                    <div
-                      className="h-full rounded-full bg-coral-500 transition-all duration-500"
-                      style={{ width: `${item.percentage}%` }}
-                    />
-                  </div>
+          {/* Category Bars */}
+          <div className="space-y-3">
+            {breakdown.map((item) => (
+              <div key={item.category} className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-navy-800 dark:text-cream-200">
+                    {item.category}
+                  </span>
+                  <span className="text-navy-600/70 dark:text-cream-300/60 font-mono text-[11px]">
+                    {formatMinutes(item.minutes)} ({item.percentage}%)
+                  </span>
                 </div>
-              ))}
-            </div>
-
-            {totalMins === 0 && (
-              <p className="mt-4 text-center text-xs text-navy-500 dark:text-cream-400 py-2">
-                No study time logged yet. Use the timer or click "Log Study Time" to record your prep hours!
-              </p>
-            )}
-          </div>
-
-          {/* Card: Recent Study Entries Log */}
-          <div className="rounded-3xl border border-cream-300/80 bg-cream-50 p-6 shadow-soft dark:border-navy-800 dark:bg-navy-900">
-            <h4 className="font-serif text-base font-bold text-navy-900 dark:text-cream-100 mb-3">
-              Recent Study Sessions
-            </h4>
-
-            {recentSessions.length === 0 ? (
-              <p className="text-xs text-navy-500 dark:text-cream-400 py-4 text-center">
-                No study sessions recorded yet.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {recentSessions.map((session: StudySession) => (
+                <div className="h-2 w-full overflow-hidden rounded-full bg-cream-200 dark:bg-navy-800">
                   <div
-                    key={session.id}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-cream-300/60 bg-cream-100/60 p-3 text-xs transition dark:border-navy-800 dark:bg-navy-850/60"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="shrink-0 rounded-lg bg-coral-100 px-2 py-1 font-bold text-coral-600 dark:bg-coral-950/60 dark:text-coral-300 font-mono text-[11px]">
-                        {session.date}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-navy-900 dark:text-cream-100">
-                            {session.category}
-                          </span>
-                          <span className="text-navy-500 dark:text-cream-400 text-[11px]">
-                            • {formatMinutes(session.minutes)}
-                          </span>
-                        </div>
-                        {session.note && (
-                          <p className="text-[11px] text-navy-600/70 dark:text-cream-300/60 truncate mt-0.5">
-                            {session.note}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => deleteStudySession(session.id)}
-                      className="shrink-0 rounded-xl p-1.5 text-navy-400 hover:bg-red-50 hover:text-red-600 dark:text-cream-400 dark:hover:bg-red-950/40 dark:hover:text-red-400 transition"
-                      title="Delete study entry"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
+                    className="h-full rounded-full bg-coral-500 transition-all duration-500"
+                    style={{ width: `${item.percentage}%` }}
+                  />
+                </div>
               </div>
-            )}
+            ))}
           </div>
+
+          {totalMins === 0 && (
+            <p className="mt-4 text-center text-xs text-navy-500 dark:text-cream-400 py-2">
+              No study time logged yet. Use the timer or click "Log Study Time" to record your prep hours!
+            </p>
+          )}
         </div>
 
-        {/* Right Column (5 cols): Live Pomodoro & Deep Focus Timer */}
+        {/* Right Column (5 cols): Live Pomodoro & Deep Focus Timer (Fixed Compact Card) */}
         <div className="lg:col-span-5">
-          <div className="rounded-3xl border border-cream-300/80 bg-cream-50 p-6 shadow-soft dark:border-navy-800 dark:bg-navy-900 flex flex-col justify-between h-full">
+          <div className="rounded-3xl border border-cream-300/80 bg-cream-50 p-6 shadow-soft dark:border-navy-800 dark:bg-navy-900 flex flex-col">
             <div>
               {/* Card Header with Pop-out & Controls */}
               <div className="flex items-center justify-between mb-4">
@@ -599,6 +545,64 @@ export const StudyTimeTracker: React.FC = () => {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Bottom Row: Recent Study Sessions (Compact Multi-Column Card so Timer never stretches) */}
+      <div className="rounded-3xl border border-cream-300/80 bg-cream-50 p-6 shadow-soft dark:border-navy-800 dark:bg-navy-900">
+        <div className="flex items-center justify-between mb-3">
+          <h4 className="font-serif text-base font-bold text-navy-900 dark:text-cream-100">
+            Recent Study Sessions
+          </h4>
+          {recentSessions.length > 0 && (
+            <span className="text-[11px] font-semibold text-navy-500 dark:text-cream-400">
+              Latest {recentSessions.length} entries
+            </span>
+          )}
+        </div>
+
+        {recentSessions.length === 0 ? (
+          <p className="text-xs text-navy-500 dark:text-cream-400 py-4 text-center">
+            No study sessions recorded yet.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto pr-1">
+            {recentSessions.map((session: StudySession) => (
+              <div
+                key={session.id}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-cream-300/60 bg-cream-100/60 p-3 text-xs transition dark:border-navy-800 dark:bg-navy-850/60"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="shrink-0 rounded-lg bg-coral-100 px-2 py-1 font-bold text-coral-600 dark:bg-coral-950/60 dark:text-coral-300 font-mono text-[11px]">
+                    {session.date}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-navy-900 dark:text-cream-100 truncate">
+                        {session.category}
+                      </span>
+                      <span className="text-navy-500 dark:text-cream-400 text-[11px] shrink-0">
+                        • {formatMinutes(session.minutes)}
+                      </span>
+                    </div>
+                    {session.note && (
+                      <p className="text-[11px] text-navy-600/70 dark:text-cream-300/60 truncate mt-0.5">
+                        {session.note}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => deleteStudySession(session.id)}
+                  className="shrink-0 rounded-xl p-1.5 text-navy-400 hover:bg-red-50 hover:text-red-600 dark:text-cream-400 dark:hover:bg-red-950/40 dark:hover:text-red-400 transition"
+                  title="Delete study entry"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Manual Time Entry Modal */}
