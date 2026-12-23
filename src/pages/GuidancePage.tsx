@@ -6,6 +6,7 @@ import {
   GuidanceBlock,
 } from '../data/guidanceAndTimeline';
 import { Phase4Flowchart } from '../components/guidance/Phase4Flowchart';
+import { ContinuousLearningFlowchart } from '../components/guidance/ContinuousLearningFlowchart';
 
 function renderInlineBold(text: string): React.ReactNode {
   const parts = text.split(/(\*\*.*?\*\*)/g);
@@ -28,6 +29,13 @@ const BlockRenderer: React.FC<{ block: GuidanceBlock }> = ({ block }) => {
         <p className="text-sm leading-relaxed text-navy-700 dark:text-cream-200/90">
           {renderInlineBold(block.text)}
         </p>
+      );
+
+    case 'subheading':
+      return (
+        <h4 className="pt-1 font-serif text-base font-bold text-navy-900 dark:text-cream-100">
+          {block.text}
+        </h4>
       );
 
     case 'callout':
@@ -135,6 +143,9 @@ const BlockRenderer: React.FC<{ block: GuidanceBlock }> = ({ block }) => {
 
     case 'phase4Flowchart':
       return <Phase4Flowchart />;
+
+    case 'continuousLearningFlowchart':
+      return <ContinuousLearningFlowchart />;
   }
 };
 

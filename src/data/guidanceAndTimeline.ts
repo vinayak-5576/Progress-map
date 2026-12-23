@@ -5,11 +5,13 @@
 
 export type GuidanceBlock =
   | { type: 'paragraph'; text: string }
+  | { type: 'subheading'; text: string }
   | { type: 'callout'; label: string; text: string }
   | { type: 'list'; ordered?: boolean; items: Array<{ lead?: string; text: string }> }
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'links'; items: Array<{ label: string; url: string }> }
-  | { type: 'phase4Flowchart' };
+  | { type: 'phase4Flowchart' }
+  | { type: 'continuousLearningFlowchart' };
 
 export interface GuidanceSubSection {
   id: string;
@@ -229,40 +231,222 @@ export const guidanceSections: GuidanceSection[] = [
   {
     id: 'hassans-approach',
     number: '5',
-    title: 'What to take from Hassan’s approach',
+    title: 'Learning Software Development in the AI Era (Hassan Aziz)',
     blocks: [
       {
         type: 'paragraph',
-        text: 'Hassan’s video-editor example is useful because of what happened after generation. Slow encoding gave him a concrete reason to investigate the pipeline, question suggested changes and learn how the system worked.',
+        text: 'Based on Hassan Aziz — How I Would Learn to Code in 2026. Rather than avoiding AI or delegating blindly, treat every generated feature as an entry point to learn architecture, debugging, and engineering trade-offs.',
       },
+    ],
+    subsections: [
       {
-        type: 'paragraph',
-        text: 'Experienced developers can often spot unnecessary complexity, poor architecture, security risks and bottlenecks in generated code. As a student, deliberately practise that judgment.',
-      },
-      {
-        type: 'list',
-        ordered: true,
-        items: [
-          { text: 'Predict what a snippet does before asking AI to explain it.' },
-          { text: 'Ask why the implementation works and where it could fail.' },
-          { text: 'Change one input or assumption and run it.' },
-          { text: 'Close the explanation and try a small variation independently.' },
+        id: 'hassan-why-engineering-matters',
+        title: '5.1 Why engineering knowledge still matters',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'AI can generate entire applications, but building reliable, maintainable, secure and efficient software requires engineering knowledge.',
+          },
+          {
+            type: 'paragraph',
+            text: 'Beginners traditionally learn through mistakes, debugging and experimentation. Excessive delegation to AI can remove these learning opportunities. The challenge is learning effectively while using AI.',
+          },
         ],
       },
       {
-        type: 'paragraph',
-        text: 'Spend less time memorising syntax and more time tracing behaviour. If you recognise the explanation but freeze when the input changes, repeat the exercise on a smaller example.',
-      },
-      {
-        type: 'links',
-        items: [
+        id: 'hassan-senior-vs-junior',
+        title: '5.2 Senior vs Junior Developers Using AI',
+        blocks: [
           {
-            label: 'Hassan’s project example',
-            url: 'https://youtu.be/GloEbjj45Oo?t=346',
+            type: 'paragraph',
+            text: 'Experienced developers can often spot unnecessary complexity, poor architecture, security risks and bottlenecks in generated code. AI amplifies existing engineering knowledge — as a student, deliberately practise that judgment.',
           },
           {
-            label: 'Investigating slow encoding',
-            url: 'https://youtu.be/GloEbjj45Oo?t=576',
+            type: 'table',
+            headers: ['Senior Developer', 'Inexperienced Junior Developer'],
+            rows: [
+              ['Understands architecture', 'Depends on generated architecture'],
+              ['Specifies technical constraints', 'Gives vague instructions'],
+              ['Anticipates edge cases', 'Discovers issues after implementation'],
+              ['Evaluates generated solutions', 'Accepts generated solutions blindly'],
+              ['Uses AI to accelerate execution', 'Risks becoming dependent on AI'],
+            ],
+          },
+          {
+            type: 'subheading',
+            text: 'Example of prompt quality',
+          },
+          {
+            type: 'callout',
+            label: 'Basic prompt',
+            text: '“Build a backend for my application.”',
+          },
+          {
+            type: 'callout',
+            label: 'Engineering-oriented prompt',
+            text: '“Design a FastAPI backend using PostgreSQL. Explain the database schema, relationships, validation requirements, concurrency considerations and potential failure cases before implementing it.”',
+          },
+          {
+            type: 'paragraph',
+            text: 'Better engineering knowledge enables better instructions.',
+          },
+        ],
+      },
+      {
+        id: 'hassan-continuous-learning-loop',
+        title: '5.3 The Continuous Learning Loop',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Follow this process for every significant feature. Predict what a snippet does before asking AI to explain it, and if you recognise the explanation but freeze when the input changes, repeat the exercise on a smaller example.',
+          },
+          { type: 'continuousLearningFlowchart' },
+          {
+            type: 'subheading',
+            text: 'Maintain a mental map of the codebase as it grows',
+          },
+          {
+            type: 'list',
+            ordered: false,
+            items: [
+              { text: 'Where each feature is implemented.' },
+              { text: 'How different files communicate.' },
+              { text: 'How data flows through the application.' },
+              { text: 'Why particular technologies were selected.' },
+              { text: 'Where failures are likely to occur.' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'hassan-case-study-phantom-editor',
+        title: '5.4 Case Study — Phantom Editor',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Hassan built an automated video editor containing approximately 19,000 lines of AI-generated code. His learning came from continuously questioning generated implementations and investigating unfamiliar concepts across four domains:',
+          },
+          {
+            type: 'list',
+            ordered: false,
+            items: [
+              { text: 'Video and audio processing' },
+              { text: 'FFmpeg' },
+              { text: 'Browser automation' },
+              { text: 'Social media APIs' },
+            ],
+          },
+          {
+            type: 'subheading',
+            text: 'Performance optimisation example',
+          },
+          {
+            type: 'callout',
+            label: 'Problem',
+            text: 'Video encoding was taking too long — giving Hassan a concrete reason to investigate the pipeline, question suggested changes, and learn how the system worked.',
+          },
+          {
+            type: 'list',
+            ordered: true,
+            items: [
+              { text: 'Ask AI to analyse the bottleneck and propose improvements.' },
+              { text: 'Understand every recommendation and its internal working.' },
+              { text: 'Direct AI to implement the selected improvements.' },
+              { text: 'Retest and verify performance improvements.' },
+            ],
+          },
+          {
+            type: 'paragraph',
+            text: 'Apply this methodology whenever encountering technical limitations in a project.',
+          },
+        ],
+      },
+      {
+        id: 'hassan-what-to-prioritise',
+        title: '5.5 What to prioritise while learning',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Spend less time memorising syntax and more time tracing behaviour and engineering fundamentals.',
+          },
+          {
+            type: 'subheading',
+            text: 'Reduce time spent on',
+          },
+          {
+            type: 'list',
+            ordered: false,
+            items: [
+              { text: 'Memorising syntax and language-specific quirks' },
+              { text: 'Repetitive boilerplate' },
+              { text: 'Blindly following tutorials' },
+              { text: 'Building identical tutorial clones' },
+              { text: 'Memorising generated documentation' },
+            ],
+          },
+          {
+            type: 'subheading',
+            text: 'Develop expertise in',
+          },
+          {
+            type: 'list',
+            ordered: false,
+            items: [
+              { text: 'Software architecture' },
+              { text: 'System design' },
+              { text: 'Codebase organisation' },
+              { text: 'Database design' },
+              { text: 'Performance optimisation' },
+              { text: 'Debugging and root-cause analysis' },
+              { text: 'Security fundamentals' },
+              { text: 'Testing and validation' },
+              { text: 'Technical decision-making' },
+              { text: 'Understanding engineering trade-offs' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'hassan-personal-learning-principle',
+        title: '5.6 Personal learning principle',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Use AI to accelerate implementation while actively developing independent engineering competence. For every important generated feature, ask:',
+          },
+          {
+            type: 'list',
+            ordered: false,
+            items: [
+              { text: 'What does this code do?' },
+              { text: 'How does it work internally?' },
+              { text: 'Why was this approach chosen?' },
+              { text: 'What alternatives exist?' },
+              { text: 'What could go wrong?' },
+              { text: 'How can I improve it?' },
+              { text: 'Can I independently modify it?' },
+            ],
+          },
+          {
+            type: 'paragraph',
+            text: 'Continue practising independent programming, particularly DSA, core development concepts and debugging.',
+          },
+          {
+            type: 'links',
+            items: [
+              {
+                label: 'Hassan Aziz — Full Video',
+                url: 'https://www.youtube.com/watch?v=GloEbjj45Oo',
+              },
+              {
+                label: 'Phantom Editor example',
+                url: 'https://youtu.be/GloEbjj45Oo?t=346',
+              },
+              {
+                label: 'Investigating slow encoding',
+                url: 'https://youtu.be/GloEbjj45Oo?t=576',
+              },
+            ],
           },
         ],
       },
