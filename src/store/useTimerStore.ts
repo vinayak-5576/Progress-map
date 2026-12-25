@@ -29,8 +29,10 @@ interface TimerStoreState {
 }
 
 let timerInterval: number | null = null;
-let lastTickTime: number = Date.now();
+let runStartMs: number | null = null;
+let anchorSeconds = 0;
 let pipWindowInstance: Window | null = null;
+let visibilityListenersBound = false;
 
 export function getPipWindow(): Window | null {
   return pipWindowInstance;
@@ -122,23 +124,26 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
   },
 
   tick: () => {
-    const { isRunning, mode, secondsLeft, soundEnabled } = get();
-    if (!isRunning) return;
+    const { isRunning, mode, soundEnabled } = get();
+    if (!isRunning || runStartMs === null) return;
 
-    const now = Date.now();
-    const elapsedSecs = Math.max(1, Math.round((now - lastTickTime) / 1000));
-    lastTickTime = now;
+    const elapsedSecs = Math.max(0, Math.floor((Date.now() - runStartMs) / 1000));
 
     if (mode === 0) {
-      // Stopwatch counts up
-      set({ secondsLeft: secondsLeft + elapsedSecs });
+      // Stopwatch counts up from anchorSeconds using wall-clock time
+      set({ secondsLeft: anchorSeconds + elapsedSecs });
     } else {
-      // Countdown
-      const nextRemaining = secondsLeft - elapsedSecs;
+      // Countdown from anchorSeconds using wall-clock time
+      const nextRemaining = anchorSeconds - elapsedSecs;
       if (nextRemaining <= 0) {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+        runStartMs = null;
+        anchorSeconds = 0;
         set({ secondsLeft: 0, isRunning: false, isFinished: true });
         if (soundEnabled) playCompletionChime();
-        get().pauseTimer();
       } else {
         set({ secondsLeft: nextRemaining });
       }
@@ -147,25 +152,44 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
 
   startTimer: () => {
     if (timerInterval) clearInterval(timerInterval);
-    lastTickTime = Date.now();
 
     const { isFinished, mode } = get();
+    let baseSecs = get().secondsLeft;
     if (isFinished && mode > 0) {
-      set({ secondsLeft: mode * 60, isFinished: false });
+      baseSecs = mode * 60;
+      set({ secondsLeft: baseSecs, isFinished: false });
     }
 
+    anchorSeconds = baseSecs;
+    runStartMs = Date.now();
     set({ isRunning: true });
+
+    if (typeof window !== 'undefined' && !visibilityListenersBound) {
+      visibilityListenersBound = true;
+      const syncOnWake = () => {
+        if (get().isRunning) {
+          get().tick();
+        }
+      };
+      document.addEventListener('visibilitychange', syncOnWake);
+      window.addEventListener('focus', syncOnWake);
+    }
 
     timerInterval = window.setInterval(() => {
       get().tick();
-    }, 1000);
+    }, 500);
   },
 
   pauseTimer: () => {
+    if (get().isRunning) {
+      get().tick();
+    }
     if (timerInterval) {
       clearInterval(timerInterval);
       timerInterval = null;
     }
+    runStartMs = null;
+    anchorSeconds = get().secondsLeft;
     set({ isRunning: false });
   },
 
@@ -193,6 +217,9 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
   },
 
   saveSession: async (): Promise<number> => {
+    if (get().isRunning) {
+      get().tick();
+    }
     const { mode, initialSeconds, secondsLeft, category } = get();
     let completedMinutes = 0;
 

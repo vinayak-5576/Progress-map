@@ -18,6 +18,9 @@ export function exportProgressToExcel(data: AppStateData, dsaTracks: DsaTrack[])
     'Activity Type': log.type,
     Action: log.action,
     'Title / Topic': log.title,
+    'Attempt #': log.attemptNumber || '',
+    'Session (min)': log.durationMinutes || '',
+    'Total on Problem (min)': log.totalMinutes || '',
     'Source / Section': log.subtitle || '',
     Link: log.link || '',
     Notes: log.notes || '',
@@ -37,6 +40,9 @@ export function exportProgressToExcel(data: AppStateData, dsaTracks: DsaTrack[])
             'Activity Type',
             'Action',
             'Title / Topic',
+            'Attempt #',
+            'Session (min)',
+            'Total on Problem (min)',
             'Source / Section',
             'Link',
             'Notes',
@@ -50,8 +56,11 @@ export function exportProgressToExcel(data: AppStateData, dsaTracks: DsaTrack[])
     { wch: 11 },
     { wch: 16 },
     { wch: 18 },
-    { wch: 26 },
+    { wch: 28 },
     { wch: 38 },
+    { wch: 10 },
+    { wch: 14 },
+    { wch: 20 },
     { wch: 28 },
     { wch: 36 },
     { wch: 32 },
@@ -69,6 +78,8 @@ export function exportProgressToExcel(data: AppStateData, dsaTracks: DsaTrack[])
     Type: string;
     Difficulty: string;
     Status: string;
+    Attempts: number | string;
+    'Total Time (min)': number | string;
     'Completed Date': string;
     'Started Date': string;
     'Practice Link': string;
@@ -86,6 +97,10 @@ export function exportProgressToExcel(data: AppStateData, dsaTracks: DsaTrack[])
           const notes = override?.notes || item.notes || '';
           const completedAt = override?.completedAt || (item.status === 'completed' ? (item.completedAt || 'Excel Progress') : '');
           const startedAt = override?.startedAt || item.startedAt || '';
+          const totalMins =
+            override?.timeSpentSeconds && override.timeSpentSeconds >= 30
+              ? Math.max(1, Math.round(override.timeSpentSeconds / 60))
+              : '';
 
           dsaRows.push({
             Track: track.title,
@@ -95,6 +110,8 @@ export function exportProgressToExcel(data: AppStateData, dsaTracks: DsaTrack[])
             Type: item.links.isTheory ? 'Theory / Concept' : 'Problem Solving',
             Difficulty: item.difficulty || 'Medium',
             Status: status.toUpperCase(),
+            Attempts: override?.attemptCount || '',
+            'Total Time (min)': totalMins,
             'Completed Date': completedAt,
             'Started Date': startedAt,
             'Practice Link': item.links.practice || '',
@@ -227,6 +244,13 @@ export function exportProgressToCsv(data: AppStateData, dsaTracks: DsaTrack[]) {
   [...(data.dailyLogs || [])]
     .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
     .forEach((log) => {
+      const durationInfo = [
+        log.durationMinutes ? `Session: ${log.durationMinutes}m` : '',
+        log.totalMinutes ? `Total: ${log.totalMinutes}m` : '',
+        log.notes || '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
       rows.push({
         Area: `Activity Log (${log.area})`,
         Section: log.subtitle || log.action,
@@ -238,7 +262,7 @@ export function exportProgressToCsv(data: AppStateData, dsaTracks: DsaTrack[]) {
         Time: log.time,
         'Completed / Started Info': log.timestamp,
         'Practice / Video Link': log.link || '',
-        'Details / Notes': log.notes || '',
+        'Details / Notes': durationInfo,
       });
     });
 
@@ -252,6 +276,17 @@ export function exportProgressToCsv(data: AppStateData, dsaTracks: DsaTrack[]) {
           const completedAt = override?.completedAt || (item.status === 'completed' ? (item.completedAt || 'Excel Progress') : '');
           const startedAt = override?.startedAt || item.startedAt || '';
           const effectiveDate = completedAt && completedAt.includes('T') ? completedAt.split('T')[0] : '';
+          const totalMins =
+            override?.timeSpentSeconds && override.timeSpentSeconds >= 30
+              ? Math.max(1, Math.round(override.timeSpentSeconds / 60))
+              : 0;
+          const detailsParts = [
+            totalMins > 0 ? `Total Time: ${totalMins}m` : '',
+            override?.attemptCount ? `Attempts: ${override.attemptCount}` : '',
+            override?.notes || item.notes || '',
+          ]
+            .filter(Boolean)
+            .join(' | ');
           rows.push({
             Area: 'DSA',
             Section: `${sec.title} > ${sub.title}`,
@@ -263,7 +298,7 @@ export function exportProgressToCsv(data: AppStateData, dsaTracks: DsaTrack[]) {
             Time: '',
             'Completed / Started Info': completedAt || startedAt,
             'Practice / Video Link': item.links.practice || item.links.video || item.links.article || '',
-            'Details / Notes': override?.notes || item.notes || '',
+            'Details / Notes': detailsParts,
           });
         });
       });

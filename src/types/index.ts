@@ -176,6 +176,8 @@ export interface DailyLogEntry {
   link?: string;
   notes?: string;
   durationMinutes?: number;
+  totalMinutes?: number;
+  attemptNumber?: number;
   isManual?: boolean;
 }
 
@@ -185,6 +187,7 @@ export interface DsaItemProgress {
   startedAt?: string;
   completedAt?: string;
   timeSpentSeconds?: number;
+  attemptCount?: number;
   lastReviewedAt?: string;
   revisionCount?: number;
   creditedAttemptDate?: string;

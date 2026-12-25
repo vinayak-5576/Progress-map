@@ -64,7 +64,14 @@ export const DsaFocusDrawer: React.FC = () => {
   const currentStatus: ItemStatus = userOverride?.status || item?.status || 'pending';
   const savedNotes = userOverride?.notes || item?.notes || '';
   const priorSeconds = userOverride?.timeSpentSeconds || 0;
+  const attemptCount = userOverride?.attemptCount || 0;
   const revisionCount = userOverride?.revisionCount || 0;
+
+  const itemHistoryLogs = item
+    ? (data?.dailyLogs || [])
+        .filter((l) => l.itemId === item.id || (l.area === 'DSA' && l.title === item.title))
+        .slice(0, 6)
+    : [];
 
   const [activeTab, setActiveTab] = useState<FocusDrawerTab>('practice');
   const [notes, setNotes] = useState('');
@@ -73,13 +80,28 @@ export const DsaFocusDrawer: React.FC = () => {
   const [returnedBanner, setReturnedBanner] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const leftTabAtRef = useRef<number | null>(null);
+  const accumulatedSecsRef = useRef<number>(0);
+  const runStartedAtRef = useRef<number | null>(null);
+
+  const getCurrentElapsedSecs = () => {
+    if (runStartedAtRef.current === null) {
+      return accumulatedSecsRef.current;
+    }
+    return accumulatedSecsRef.current + Math.max(0, Math.floor((Date.now() - runStartedAtRef.current) / 1000));
+  };
 
   // Sync local drawer state whenever a new focus session opens
   useEffect(() => {
-    if (!focusSession) return;
+    if (!focusSession) {
+      runStartedAtRef.current = null;
+      accumulatedSecsRef.current = 0;
+      return;
+    }
     const { item: nextItem, initialTab } = focusSession;
     const override = data?.dsaItems[nextItem.id];
     setNotes(override?.notes || nextItem.notes || '');
+    accumulatedSecsRef.current = 0;
+    runStartedAtRef.current = Date.now();
     setElapsedSecs(0);
     setIsStopwatchRunning(true);
     setReturnedBanner(false);
@@ -100,14 +122,46 @@ export const DsaFocusDrawer: React.FC = () => {
     }
   }, [focusSession]);
 
-  // Live session stopwatch
+  // Wall-clock accurate stopwatch: resists Chrome background tab throttling
   useEffect(() => {
     if (!focusSession || !isStopwatchRunning) return;
-    const id = window.setInterval(() => {
-      setElapsedSecs((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(id);
+    if (runStartedAtRef.current === null) {
+      runStartedAtRef.current = Date.now();
+    }
+
+    const syncElapsed = () => {
+      setElapsedSecs(getCurrentElapsedSecs());
+    };
+
+    syncElapsed();
+    const id = window.setInterval(syncElapsed, 500);
+    document.addEventListener('visibilitychange', syncElapsed);
+    window.addEventListener('focus', syncElapsed);
+
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', syncElapsed);
+      window.removeEventListener('focus', syncElapsed);
+    };
   }, [focusSession, isStopwatchRunning]);
+
+  const handleToggleStopwatch = () => {
+    if (isStopwatchRunning) {
+      accumulatedSecsRef.current = getCurrentElapsedSecs();
+      runStartedAtRef.current = null;
+      setElapsedSecs(accumulatedSecsRef.current);
+      setIsStopwatchRunning(false);
+    } else {
+      runStartedAtRef.current = Date.now();
+      setIsStopwatchRunning(true);
+    }
+  };
+
+  const handleResetStopwatch = () => {
+    accumulatedSecsRef.current = 0;
+    runStartedAtRef.current = isStopwatchRunning ? Date.now() : null;
+    setElapsedSecs(0);
+  };
 
   // Detect returning from LeetCode / external tab to prompt status update
   useEffect(() => {
@@ -157,7 +211,7 @@ export const DsaFocusDrawer: React.FC = () => {
     setIsSaving(true);
     try {
       await setDsaItemStatus(item.id, 'completed', notes, {
-        timeSpentSeconds: elapsedSecs,
+        timeSpentSeconds: getCurrentElapsedSecs(),
         actionSource,
       });
       closeFocusSession();
@@ -170,7 +224,7 @@ export const DsaFocusDrawer: React.FC = () => {
     setIsSaving(true);
     try {
       await setDsaItemStatus(item.id, 'in_progress', notes, {
-        timeSpentSeconds: elapsedSecs,
+        timeSpentSeconds: getCurrentElapsedSecs(),
         actionSource,
       });
       closeFocusSession();
@@ -182,7 +236,7 @@ export const DsaFocusDrawer: React.FC = () => {
   const handleLogRevision = async () => {
     setIsSaving(true);
     try {
-      await logDsaRevision(item.id, notes, elapsedSecs);
+      await logDsaRevision(item.id, notes, getCurrentElapsedSecs());
       closeFocusSession();
     } finally {
       setIsSaving(false);
@@ -252,6 +306,14 @@ export const DsaFocusDrawer: React.FC = () => {
                 <span className="inline-flex items-center gap-1 rounded-md bg-navy-100 px-1.5 py-0.5 text-[10px] font-bold text-navy-800 dark:bg-navy-800 dark:text-cream-200">
                   <BookOpen className="h-2.5 w-2.5" />
                   Theory
+                </span>
+              )}
+
+              {attemptCount > 0 && (
+                <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                  {currentStatus === 'completed'
+                    ? `Solved in ${attemptCount} ${attemptCount === 1 ? 'try' : 'tries'}`
+                    : `${attemptCount} ${attemptCount === 1 ? 'attempt' : 'attempts'} logged`}
                 </span>
               )}
 
@@ -334,14 +396,18 @@ export const DsaFocusDrawer: React.FC = () => {
             <span className="font-mono font-bold text-navy-900 dark:text-cream-100">
               {formatElapsed(elapsedSecs)}
             </span>
-            {priorSeconds >= 60 && (
-              <span className="text-[10px] text-navy-500 dark:text-cream-400">
-                ({Math.round(priorSeconds / 60)}m prev)
+            {priorSeconds >= 30 && (
+              <span
+                className="text-[10px] font-semibold text-navy-600 dark:text-cream-300"
+                title="Previous attempts + current session total"
+              >
+                ({Math.max(1, Math.round(priorSeconds / 60))}m prev • Total{' '}
+                {Math.max(1, Math.round((priorSeconds + elapsedSecs) / 60))}m)
               </span>
             )}
             <button
               type="button"
-              onClick={() => setIsStopwatchRunning(!isStopwatchRunning)}
+              onClick={handleToggleStopwatch}
               className="rounded-lg p-1 text-navy-600 hover:bg-cream-100 dark:text-cream-300 dark:hover:bg-navy-800"
               title={isStopwatchRunning ? 'Pause timer' : 'Resume timer'}
             >
@@ -349,7 +415,7 @@ export const DsaFocusDrawer: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setElapsedSecs(0)}
+              onClick={handleResetStopwatch}
               className="rounded-lg p-1 text-navy-500 hover:bg-cream-100 dark:text-cream-400 dark:hover:bg-navy-800"
               title="Reset session timer"
             >
@@ -539,6 +605,47 @@ export const DsaFocusDrawer: React.FC = () => {
               className="w-full rounded-2xl border border-cream-300 bg-white p-3 text-xs leading-relaxed text-navy-900 placeholder:text-navy-400 focus:border-coral-500 focus:outline-none focus:ring-1 focus:ring-coral-500 dark:border-navy-700 dark:bg-navy-950 dark:text-cream-100"
             />
           </div>
+
+          {/* Connected Attempt & Session Timeline for this Question */}
+          {itemHistoryLogs.length > 0 && (
+            <div className="rounded-2xl border border-cream-300/70 bg-cream-100/60 p-3.5 space-y-2 dark:border-navy-800 dark:bg-navy-950/40">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-navy-800 dark:text-cream-200">
+                  Attempt & Progress History
+                </span>
+                {priorSeconds >= 30 && (
+                  <span className="font-mono text-[11px] font-bold text-coral-600 dark:text-coral-400">
+                    Total logged: {Math.max(1, Math.round(priorSeconds / 60))}m
+                  </span>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                {itemHistoryLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-white/80 px-2.5 py-1.5 text-[11px] border border-cream-200/80 dark:bg-navy-900/70 dark:border-navy-800"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-mono text-[10px] text-navy-500 dark:text-cream-400 shrink-0">
+                        {log.date} · {log.time}
+                      </span>
+                      <span className="font-semibold text-navy-800 dark:text-cream-200 truncate">
+                        {log.action}
+                      </span>
+                    </div>
+                    {(log.durationMinutes || log.totalMinutes) && (
+                      <span className="font-mono text-[10px] font-bold text-coral-600 dark:text-coral-400 shrink-0">
+                        {log.durationMinutes ? `${log.durationMinutes}m` : ''}
+                        {log.totalMinutes && log.totalMinutes !== log.durationMinutes
+                          ? ` (${log.totalMinutes}m total)`
+                          : ''}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Sticky Footer: Explicit Honesty-First Completion Controls */}

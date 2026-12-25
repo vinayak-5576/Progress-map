@@ -72,6 +72,9 @@ export const DsaItemRow: React.FC<DsaItemRowProps> = ({ item }) => {
   const savedNotes = userOverride?.notes || item.notes || '';
   const completedAt = userOverride?.completedAt || (item.status === 'completed' ? item.completedAt : undefined);
   const startedAt = userOverride?.startedAt || item.startedAt;
+  const totalTimeSeconds = userOverride?.timeSpentSeconds || 0;
+  const attemptCount = userOverride?.attemptCount || 0;
+  const totalTimeMinutes = totalTimeSeconds >= 30 ? Math.max(1, Math.round(totalTimeSeconds / 60)) : 0;
   const statusBadgeText = formatStatusBadge(currentStatus, completedAt, startedAt);
 
   const [isNoteOpen, setIsNoteOpen] = useState(false);
@@ -224,6 +227,18 @@ export const DsaItemRow: React.FC<DsaItemRowProps> = ({ item }) => {
                     <Clock className="h-2.5 w-2.5 text-amber-600 dark:text-amber-400" />
                   )}
                   <span>{statusBadgeText}</span>
+                </span>
+              )}
+
+              {/* Total Time & Attempts badge */}
+              {(totalTimeMinutes > 0 || attemptCount > 0) && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-md bg-navy-900/5 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-navy-700 border border-cream-300/80 dark:bg-cream-100/10 dark:text-cream-300 dark:border-navy-700"
+                  title={`Total time logged: ${totalTimeMinutes}m across ${Math.max(1, attemptCount)} attempt(s)`}
+                >
+                  {totalTimeMinutes > 0 ? `${totalTimeMinutes}m` : ''}
+                  {totalTimeMinutes > 0 && attemptCount > 0 ? ' • ' : ''}
+                  {attemptCount > 0 ? `${attemptCount} ${attemptCount === 1 ? 'try' : 'tries'}` : ''}
                 </span>
               )}
 

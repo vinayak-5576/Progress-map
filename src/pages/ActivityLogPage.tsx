@@ -365,6 +365,9 @@ export const ActivityLogPage: React.FC = () => {
                           {entry.durationMinutes && entry.durationMinutes > 0 && (
                             <span className="rounded-md bg-navy-900/5 px-1.5 py-0.5 text-[10px] font-semibold text-navy-700 dark:bg-cream-100/10 dark:text-cream-300">
                               {entry.durationMinutes}m spent
+                              {entry.totalMinutes && entry.totalMinutes > entry.durationMinutes
+                                ? ` • ${entry.totalMinutes}m total`
+                                : ''}
                             </span>
                           )}
                         </div>

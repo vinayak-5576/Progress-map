@@ -34,6 +34,8 @@ export interface NewDailyLogInput {
   link?: string;
   notes?: string;
   durationMinutes?: number;
+  totalMinutes?: number;
+  attemptNumber?: number;
   isManual?: boolean;
   date?: string; // Optional YYYY-MM-DD override for manual logs
   incrementActivity?: boolean;
@@ -155,6 +157,12 @@ function buildDailyLogEntry(input: NewDailyLogInput): DailyLogEntry {
     ...(input.notes ? { notes: input.notes } : {}),
     ...(input.durationMinutes && input.durationMinutes > 0
       ? { durationMinutes: input.durationMinutes }
+      : {}),
+    ...(input.totalMinutes && input.totalMinutes > 0
+      ? { totalMinutes: input.totalMinutes }
+      : {}),
+    ...(input.attemptNumber && input.attemptNumber > 0
+      ? { attemptNumber: input.attemptNumber }
       : {}),
     ...(input.isManual ? { isManual: true } : {}),
   };
@@ -474,16 +482,19 @@ export class HybridProgressRepo implements ProgressRepo {
     const today = getLocalDateString(nowDate);
     const addedSeconds = Math.max(0, Math.round(options?.timeSpentSeconds || 0));
     const totalSeconds = (existing.timeSpentSeconds || 0) + addedSeconds;
-    const durationMinutes = addedSeconds >= 60 ? Math.round(addedSeconds / 60) : undefined;
+    const durationMinutes = addedSeconds >= 30 ? Math.max(1, Math.round(addedSeconds / 60)) : undefined;
+    const totalMinutes = totalSeconds >= 30 ? Math.max(1, Math.round(totalSeconds / 60)) : undefined;
 
     let startedAt = existing.startedAt;
     let completedAt = existing.completedAt;
     let creditedAttemptDate = existing.creditedAttemptDate;
     let creditedCompletionDate = existing.creditedCompletionDate;
+    let attemptCount = existing.attemptCount || 0;
 
     const meta = DSA_ITEM_META_MAP[itemId];
     let logInput: NewDailyLogInput | null = null;
     let activityDelta = 0;
+    let studySessionNote: string | null = null;
 
     if (status === 'in_progress') {
       if (!startedAt) startedAt = now;
@@ -498,22 +509,26 @@ export class HybridProgressRepo implements ProgressRepo {
       }
 
       if (existing.status !== 'in_progress' || addedSeconds >= 10) {
+        attemptCount = attemptCount + 1;
         logInput = {
           itemId,
           area: 'DSA',
           type: 'dsa_started',
           action:
             existing.status === 'completed'
-              ? 'Reopened DSA Problem'
-              : existing.status === 'in_progress'
-              ? 'Attempted / Continued Practice'
-              : 'Attempted / In Progress',
+              ? `Reopened DSA Problem (Attempt #${attemptCount})`
+              : `Attempt #${attemptCount} • In Progress`,
           title: meta?.title || itemId,
           subtitle: meta ? `${meta.sectionTitle} • ${meta.subsectionTitle}` : undefined,
           link: meta?.practice || meta?.video || meta?.article,
           notes: notes !== undefined ? notes : existing.notes,
           durationMinutes,
+          totalMinutes,
+          attemptNumber: attemptCount,
         };
+        if (durationMinutes) {
+          studySessionNote = `DSA Attempt #${attemptCount}: ${meta?.title || itemId}`;
+        }
       }
     } else if (status === 'completed') {
       if (!startedAt) startedAt = now;
@@ -526,18 +541,29 @@ export class HybridProgressRepo implements ProgressRepo {
         }
         creditedCompletionDate = today;
 
+        if (addedSeconds >= 10 || attemptCount > 0) {
+          attemptCount = attemptCount + 1;
+        }
+
         const isVideoFocus = options?.actionSource === 'video' || meta?.isTheory;
+        const attemptSuffix = attemptCount > 1 ? ` (Attempt #${attemptCount})` : '';
         logInput = {
           itemId,
           area: 'DSA',
           type: isVideoFocus ? 'video_watched' : 'dsa_solved',
-          action: isVideoFocus ? 'Completed DSA Topic' : 'Solved DSA Problem',
+          action: `${isVideoFocus ? 'Completed DSA Topic' : 'Solved DSA Problem'}${attemptSuffix}`,
           title: meta?.title || itemId,
           subtitle: meta ? `${meta.sectionTitle} • ${meta.subsectionTitle}` : undefined,
           link: meta?.practice || meta?.video || meta?.article,
           notes: notes !== undefined ? notes : existing.notes,
           durationMinutes,
+          totalMinutes,
+          ...(attemptCount > 0 ? { attemptNumber: attemptCount } : {}),
         };
+        if (durationMinutes) {
+          const totalTag = totalMinutes && totalMinutes > durationMinutes ? `, Total: ${totalMinutes}m` : '';
+          studySessionNote = `Solved DSA: ${meta?.title || itemId}${attemptSuffix}${totalTag}`;
+        }
       }
     } else if (status === 'pending') {
       startedAt = undefined;
@@ -557,6 +583,20 @@ export class HybridProgressRepo implements ProgressRepo {
     }
 
     let { dailyLogs, activityLogs } = this.withAppendedLog(state, logInput, activityDelta);
+
+    // Connect Focus Drawer time spent (>= 1 min) directly into Study Hours Breakdown & Recent Study Sessions
+    let nextStudySessions = state.studySessions || [];
+    if (studySessionNote && durationMinutes && addedSeconds >= 60) {
+      const linkedSession: StudySession = {
+        id: `study-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        date: today,
+        minutes: durationMinutes,
+        category: 'DSA',
+        note: studySessionNote,
+        createdAt: now,
+      };
+      nextStudySessions = [linkedSession, ...nextStudySessions];
+    }
 
     // Revert heatmap credit cleanly if user unchecked a completed or attempted item
     if (existing.status === 'completed' && status === 'in_progress') {
@@ -589,6 +629,7 @@ export class HybridProgressRepo implements ProgressRepo {
       startedAt,
       completedAt,
       ...(totalSeconds > 0 ? { timeSpentSeconds: totalSeconds } : {}),
+      ...(attemptCount > 0 ? { attemptCount } : {}),
       ...(creditedAttemptDate ? { creditedAttemptDate } : {}),
       ...(creditedCompletionDate ? { creditedCompletionDate } : {}),
     };
@@ -612,15 +653,20 @@ export class HybridProgressRepo implements ProgressRepo {
       dsaItems: nextDsaItems,
       activityLogs,
       dailyLogs,
+      studySessions: nextStudySessions,
     });
   }
 
   async logDsaRevision(itemId: string, notes?: string, timeSpentSeconds = 0): Promise<void> {
     const state = this.cachedState;
     const existing = state.dsaItems[itemId] || { status: 'completed' as ItemStatus };
-    const now = new Date().toISOString();
+    const nowDate = new Date();
+    const now = nowDate.toISOString();
+    const today = getLocalDateString(nowDate);
     const addedSeconds = Math.max(0, Math.round(timeSpentSeconds));
-    const durationMinutes = addedSeconds >= 60 ? Math.round(addedSeconds / 60) : undefined;
+    const totalSeconds = (existing.timeSpentSeconds || 0) + addedSeconds;
+    const durationMinutes = addedSeconds >= 30 ? Math.max(1, Math.round(addedSeconds / 60)) : undefined;
+    const totalMinutes = totalSeconds >= 30 ? Math.max(1, Math.round(totalSeconds / 60)) : undefined;
     const meta = DSA_ITEM_META_MAP[itemId];
 
     const updated = {
@@ -628,23 +674,41 @@ export class HybridProgressRepo implements ProgressRepo {
       notes: notes !== undefined ? notes : existing.notes,
       lastReviewedAt: now,
       revisionCount: (existing.revisionCount || 0) + 1,
-      timeSpentSeconds: (existing.timeSpentSeconds || 0) + addedSeconds,
+      timeSpentSeconds: totalSeconds,
     };
 
     const { dailyLogs, activityLogs } = this.withAppendedLog(
       state,
       {
+        itemId,
         area: 'DSA',
         type: 'dsa_revision',
-        action: 'Revised DSA Problem',
+        action: `Revised DSA Problem (Rev #${updated.revisionCount})`,
         title: meta?.title || itemId,
         subtitle: meta ? `${meta.sectionTitle} • ${meta.subsectionTitle}` : undefined,
         link: meta?.practice || meta?.video || meta?.article,
         notes: updated.notes,
         durationMinutes,
+        totalMinutes,
       },
       1
     );
+
+    let nextStudySessions = state.studySessions || [];
+    if (durationMinutes && addedSeconds >= 60) {
+      const totalTag = totalMinutes && totalMinutes > durationMinutes ? ` (Total: ${totalMinutes}m)` : '';
+      nextStudySessions = [
+        {
+          id: `study-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+          date: today,
+          minutes: durationMinutes,
+          category: 'DSA',
+          note: `Revised DSA: ${meta?.title || itemId}${totalTag}`,
+          createdAt: now,
+        },
+        ...nextStudySessions,
+      ];
+    }
 
     this.saveState({
       ...state,
@@ -654,6 +718,7 @@ export class HybridProgressRepo implements ProgressRepo {
       },
       dailyLogs,
       activityLogs,
+      studySessions: nextStudySessions,
     });
   }
 
