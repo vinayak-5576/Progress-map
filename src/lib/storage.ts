@@ -23,6 +23,10 @@ import {
   getDayNameFromYMD,
   getFormattedTime,
 } from './dateUtils';
+import {
+  backfillSharedDsaItems,
+  syncSharedSiblingsOnUpdate,
+} from './dsaOverlapSync';
 
 export interface NewDailyLogInput {
   itemId?: string;
@@ -231,8 +235,10 @@ export function getDefaultInitialState(): AppStateData {
     });
   });
 
+  const synced = backfillSharedDsaItems(dsaItemsRecord);
+
   return {
-    dsaItems: dsaItemsRecord,
+    dsaItems: synced.dsaItems,
     milestones: milestonesRecord,
     csFundTopics: initialCsFundTopics,
     projects: initialProjects,
@@ -271,16 +277,26 @@ export class HybridProgressRepo implements ProgressRepo {
         return this.cachedState;
       }
       const parsed = JSON.parse(raw);
+      const defaults = getDefaultInitialState();
+      const mergedDsa = {
+        ...defaults.dsaItems,
+        ...(parsed.dsaItems || {}),
+      };
+      const synced = backfillSharedDsaItems(mergedDsa);
       const state: AppStateData = {
-        ...getDefaultInitialState(),
+        ...defaults,
         ...parsed,
+        dsaItems: synced.dsaItems,
         milestones: {
-          ...getDefaultInitialState().milestones,
+          ...defaults.milestones,
           ...(parsed.milestones || {}),
         },
         studySessions: parsed.studySessions || [],
         dailyLogs: parsed.dailyLogs || [],
       };
+      if (synced.changed) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      }
       return state;
     } catch (e) {
       console.error('Failed reading from LocalStorage:', e);
@@ -334,14 +350,16 @@ export class HybridProgressRepo implements ProgressRepo {
             this.isCloudActive = true;
             const remoteData = snapshot.data() as Partial<AppStateData>;
             const currentLocal = this.readLocalState();
+            const combinedDsaItems = {
+              ...currentLocal.dsaItems,
+              ...(remoteData.dsaItems || {}),
+            };
+            const synced = backfillSharedDsaItems(combinedDsaItems);
             const merged: AppStateData = {
               ...getDefaultInitialState(),
               ...currentLocal,
               ...remoteData,
-              dsaItems: {
-                ...currentLocal.dsaItems,
-                ...(remoteData.dsaItems || {}),
-              },
+              dsaItems: synced.dsaItems,
               milestones: {
                 ...getDefaultInitialState().milestones,
                 ...(currentLocal.milestones || {}),
@@ -355,6 +373,9 @@ export class HybridProgressRepo implements ProgressRepo {
               },
             };
             this.writeLocalState(merged);
+            if (synced.changed) {
+              this.pushToFirestore(merged);
+            }
           } else {
             this.pushToFirestore(this.cachedState);
           }
@@ -643,10 +664,11 @@ export class HybridProgressRepo implements ProgressRepo {
       delete updated.creditedAttemptDate;
     }
 
-    const nextDsaItems = {
+    const rawNextDsaItems = {
       ...state.dsaItems,
       [itemId]: updated,
     };
+    const nextDsaItems = syncSharedSiblingsOnUpdate(rawNextDsaItems, itemId, status, now);
 
     this.saveState({
       ...state,
@@ -1030,9 +1052,16 @@ export class HybridProgressRepo implements ProgressRepo {
     try {
       const parsed = JSON.parse(jsonString);
       if (typeof parsed !== 'object' || !parsed) return false;
+      const defaults = getDefaultInitialState();
+      const mergedDsa = {
+        ...defaults.dsaItems,
+        ...(parsed.dsaItems || {}),
+      };
+      const synced = backfillSharedDsaItems(mergedDsa);
       const nextState = {
-        ...getDefaultInitialState(),
+        ...defaults,
         ...parsed,
+        dsaItems: synced.dsaItems,
         studySessions: parsed.studySessions || [],
         dailyLogs: parsed.dailyLogs || [],
       };

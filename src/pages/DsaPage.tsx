@@ -9,10 +9,13 @@ import {
   RotateCcw,
   Download,
   Plus,
+  GitCompare,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { DsaSectionAccordion } from '../components/dsa/DsaSectionAccordion';
+import { DsaCourseComparisonView } from '../components/dsa/DsaCourseComparisonView';
 import { exportProgressToCsv } from '../lib/exportUtils';
+import { DsaPlatformBucket, getDsaPracticePlatform } from '../lib/dsaPlatform';
 import { LogExtraActivityModal } from '../components/activity/LogExtraActivityModal';
 
 export const DsaPage: React.FC = () => {
@@ -23,19 +26,36 @@ export const DsaPage: React.FC = () => {
   const [hideCompleted, setHideCompleted] = useState(false);
   const [expandAllOverride, setExpandAllOverride] = useState<boolean | null>(null);
   const [isExtraModalOpen, setIsExtraModalOpen] = useState(false);
+  const [showComparison, setShowComparison] = useState(false);
 
   const currentTrack = dsaTracks.find((t) => t.id === selectedTrackId) || dsaTracks[0];
 
-  // Calculate live statistics for current track
+  // Calculate live statistics for current track (overall + per-platform)
   const trackStats = useMemo(() => {
+    const emptyBuckets: Record<DsaPlatformBucket, { completed: number; inProgress: number; total: number }> = {
+      leetcode: { completed: 0, inProgress: 0, total: 0 },
+      gfg: { completed: 0, inProgress: 0, total: 0 },
+      other_platform: { completed: 0, inProgress: 0, total: 0 },
+      theory: { completed: 0, inProgress: 0, total: 0 },
+    };
+
     if (!currentTrack) {
-      return { total: 0, completed: 0, inProgress: 0, pending: 0, percentage: 0 };
+      return {
+        total: 0,
+        completed: 0,
+        inProgress: 0,
+        pending: 0,
+        percentage: 0,
+        platforms: emptyBuckets,
+        otherDetails: {} as Record<string, { completed: number; total: number }>,
+      };
     }
 
     let total = 0;
     let completed = 0;
     let inProgress = 0;
     let pending = 0;
+    const otherDetails: Record<string, { completed: number; total: number }> = {};
 
     currentTrack.sections.forEach((sec) => {
       sec.subsections.forEach((sub) => {
@@ -46,13 +66,83 @@ export const DsaPage: React.FC = () => {
           if (st === 'completed') completed++;
           else if (st === 'in_progress') inProgress++;
           else pending++;
+
+          const { bucket, name } = getDsaPracticePlatform(item.links);
+          emptyBuckets[bucket].total++;
+          if (st === 'completed') emptyBuckets[bucket].completed++;
+          else if (st === 'in_progress') emptyBuckets[bucket].inProgress++;
+
+          if (bucket === 'other_platform') {
+            if (!otherDetails[name]) {
+              otherDetails[name] = { completed: 0, total: 0 };
+            }
+            otherDetails[name].total++;
+            if (st === 'completed') otherDetails[name].completed++;
+          }
         });
       });
     });
 
     const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
-    return { total, completed, inProgress, pending, percentage };
+    return {
+      total,
+      completed,
+      inProgress,
+      pending,
+      percentage,
+      platforms: emptyBuckets,
+      otherDetails,
+    };
   }, [currentTrack, data]);
+
+  const platformBreakdownItems = useMemo(() => {
+    const otherSummary = Object.entries(trackStats.otherDetails)
+      .map(([name, counts]) => `${name}: ${counts.completed}/${counts.total}`)
+      .join(' · ');
+
+    const rows: Array<{
+      key: DsaPlatformBucket;
+      label: string;
+      dotClass: string;
+      barClass: string;
+      tooltip?: string;
+    }> = [
+      {
+        key: 'leetcode',
+        label: 'LeetCode',
+        dotClass: 'bg-amber-500',
+        barClass: 'bg-amber-500',
+      },
+      {
+        key: 'gfg',
+        label: 'GFG',
+        dotClass: 'bg-emerald-500',
+        barClass: 'bg-emerald-500',
+      },
+      {
+        key: 'other_platform',
+        label: 'Code360 & Others',
+        dotClass: 'bg-orange-500',
+        barClass: 'bg-orange-500',
+        tooltip: otherSummary ? `Includes ${otherSummary}` : undefined,
+      },
+      {
+        key: 'theory',
+        label: 'Theory / Concept',
+        dotClass: 'bg-navy-500 dark:bg-cream-400',
+        barClass: 'bg-navy-600 dark:bg-cream-400',
+        tooltip: 'Concept videos and non-judge topics',
+      },
+    ];
+
+    return rows
+      .map((row) => {
+        const stats = trackStats.platforms[row.key];
+        const pct = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
+        return { ...row, ...stats, pct };
+      })
+      .filter((row) => row.total > 0);
+  }, [trackStats]);
 
   const handleResetFilters = () => {
     setSearchQuery('');
@@ -79,33 +169,57 @@ export const DsaPage: React.FC = () => {
         </div>
 
         {/* Track switch tabs */}
-        <div className="flex rounded-2xl border border-cream-300 bg-cream-50 p-1 dark:border-navy-800 dark:bg-navy-900 shadow-soft-sm shrink-0">
-          {dsaTracks.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setSelectedTrackId(t.id)}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-                selectedTrackId === t.id
-                  ? 'bg-navy-900 text-cream-100 shadow-sm dark:bg-coral-500 dark:text-navy-950'
-                  : 'text-navy-700 hover:text-navy-950 dark:text-cream-300 dark:hover:text-cream-100'
-              }`}
-            >
-              <span>{t.title}</span>
-              {t.id === 'track-advance' && (
-                <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                    selectedTrackId === t.id
-                      ? 'bg-white/15 text-cream-100 dark:bg-navy-950/20 dark:text-navy-950'
-                      : 'bg-cream-200 text-navy-600 dark:bg-navy-800 dark:text-cream-300'
-                  }`}
-                >
-                  Optional
-                </span>
-              )}
-            </button>
-          ))}
+        <div className="flex flex-wrap rounded-2xl border border-cream-300 bg-cream-50 p-1 dark:border-navy-800 dark:bg-navy-900 shadow-soft-sm shrink-0">
+          {dsaTracks.map((t) => {
+            const isActive = !showComparison && selectedTrackId === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => {
+                  setShowComparison(false);
+                  setSelectedTrackId(t.id);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                  isActive
+                    ? 'bg-navy-900 text-cream-100 shadow-sm dark:bg-coral-500 dark:text-navy-950'
+                    : 'text-navy-700 hover:text-navy-950 dark:text-cream-300 dark:hover:text-cream-100'
+                }`}
+              >
+                <span>{t.title}</span>
+                {t.id === 'track-advance' && (
+                  <span
+                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                      isActive
+                        ? 'bg-white/15 text-cream-100 dark:bg-navy-950/20 dark:text-navy-950'
+                        : 'bg-cream-200 text-navy-600 dark:bg-navy-800 dark:text-cream-300'
+                    }`}
+                  >
+                    Optional
+                  </span>
+                )}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setShowComparison(true)}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+              showComparison
+                ? 'bg-navy-900 text-cream-100 shadow-sm dark:bg-coral-500 dark:text-navy-950'
+                : 'text-navy-700 hover:text-navy-950 dark:text-cream-300 dark:hover:text-cream-100'
+            }`}
+          >
+            <GitCompare className="h-3.5 w-3.5" />
+            <span>Course Comparison</span>
+          </button>
         </div>
       </div>
+
+      {showComparison ? (
+        <DsaCourseComparisonView />
+      ) : (
+        <>
 
       {/* 2. Track Progress Overview Banner */}
       <div className="rounded-3xl border border-cream-300/80 bg-cream-50 p-6 shadow-soft dark:border-navy-800 dark:bg-navy-900 transition-colors">
@@ -166,6 +280,42 @@ export const DsaPage: React.FC = () => {
             style={{ width: `${trackStats.percentage}%` }}
           />
         </div>
+
+        {/* Platform Solved Breakdown */}
+        {platformBreakdownItems.length > 0 && (
+          <div className="mt-4 pt-3.5 border-t border-cream-200/80 dark:border-navy-800/80 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {platformBreakdownItems.map((plat) => (
+              <div
+                key={plat.key}
+                title={
+                  plat.tooltip
+                    ? `${plat.label}: ${plat.completed} solved, ${plat.inProgress} in progress (${plat.tooltip})`
+                    : `${plat.label}: ${plat.completed} solved, ${plat.inProgress} in progress of ${plat.total}`
+                }
+                className="rounded-xl border border-cream-200/90 bg-cream-100/70 px-3 py-2 dark:border-navy-800 dark:bg-navy-950/40"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-navy-700 dark:text-cream-200 truncate">
+                    <span className={`h-2 w-2 rounded-full shrink-0 ${plat.dotClass}`} />
+                    <span className="truncate">{plat.label}</span>
+                  </span>
+                  <span className="shrink-0 tabular-nums font-bold text-navy-900 dark:text-cream-100">
+                    {plat.completed}
+                    <span className="font-medium text-navy-500/70 dark:text-cream-400/60">
+                      /{plat.total}
+                    </span>
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-cream-200 dark:bg-navy-800">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ease-out ${plat.barClass}`}
+                    style={{ width: `${plat.pct}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 3. Search & Filter Bar */}
@@ -327,6 +477,8 @@ export const DsaPage: React.FC = () => {
           );
         })}
       </div>
+        </>
+      )}
 
       <LogExtraActivityModal
         isOpen={isExtraModalOpen}

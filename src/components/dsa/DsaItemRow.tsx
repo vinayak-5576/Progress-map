@@ -15,6 +15,7 @@ import {
 import { Item, ItemStatus } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { getLocalDateString } from '../../lib/dateUtils';
+import { getDsaPracticePlatform } from '../../lib/dsaPlatform';
 import { launchSidePopup } from './DsaFocusDrawer';
 
 interface DsaItemRowProps {
@@ -123,22 +124,7 @@ export const DsaItemRow: React.FC<DsaItemRowProps> = ({ item }) => {
     await updateDsaNotes(item.id, '');
   };
 
-  // Determine platform for styling practice button
-  const getPlatformInfo = (url?: string, title?: string) => {
-    const combined = `${url || ''} ${title || ''}`.toLowerCase();
-    if (combined.includes('leetcode')) {
-      return { name: 'LeetCode', color: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 border-amber-300 dark:border-amber-700/50' };
-    }
-    if (combined.includes('geeksforgeeks') || combined.includes('gfg')) {
-      return { name: 'GFG', color: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 border-emerald-300 dark:border-emerald-700/50' };
-    }
-    if (combined.includes('naukri') || combined.includes('code360') || combined.includes('codingninjas')) {
-      return { name: 'Code360', color: 'bg-orange-500/10 text-orange-700 dark:text-orange-400 hover:bg-orange-500/20 border-orange-300 dark:border-orange-700/50' };
-    }
-    return { name: 'Practice', color: 'bg-navy-800/10 text-navy-800 dark:text-cream-200 hover:bg-navy-800/20 border-navy-300 dark:border-navy-700' };
-  };
-
-  const platform = getPlatformInfo(item.links.practice, item.links.practiceTitle);
+  const platform = getDsaPracticePlatform(item.links);
 
   return (
     <div
