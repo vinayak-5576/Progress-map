@@ -369,12 +369,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     const { data, dsaTracks } = get();
     if (!data) return [];
 
-    // 1. DSA Calculation
+    // 1. DSA Calculation (Main DSA Course only; Advance DSA is optional practice)
+    const primaryDsaTrack = dsaTracks.find((t) => t.id === 'track-main') || dsaTracks[0];
     let dsaTotal = 0;
     let dsaCompleted = 0;
 
-    dsaTracks.forEach((track) => {
-      track.sections.forEach((sec) => {
+    if (primaryDsaTrack) {
+      primaryDsaTrack.sections.forEach((sec) => {
         sec.subsections.forEach((sub) => {
           sub.items.forEach((item) => {
             dsaTotal++;
@@ -386,7 +387,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           });
         });
       });
-    });
+    }
 
     // Fallback if dsa.json is still loading
     if (dsaTotal === 0) {
@@ -570,9 +571,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       startedAt?: string;
     }
 
+    const primaryDsaTrack = dsaTracks.find((t) => t.id === 'track-main') || dsaTracks[0];
     const flatDsa: FlatDsaItem[] = [];
-    dsaTracks.forEach((track) => {
-      track.sections.forEach((sec) => {
+    if (primaryDsaTrack) {
+      primaryDsaTrack.sections.forEach((sec) => {
         sec.subsections.forEach((sub) => {
           sub.items.forEach((it) => {
             const override = data.dsaItems[it.id];
@@ -589,7 +591,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           });
         });
       });
-    });
+    }
 
     // Priority 1: Any item currently marked in_progress!
     const inProgressDsa = flatDsa.filter((x) => x.status === 'in_progress');
@@ -702,10 +704,11 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       status: ItemStatus;
     }
 
+    const primaryDsaTrack = dsaTracks.find((t) => t.id === 'track-main') || dsaTracks[0];
     const flatDsa: FlatDsaItem[] = [];
     let dsaCompleted = 0;
-    dsaTracks.forEach((track) => {
-      track.sections.forEach((sec) => {
+    if (primaryDsaTrack) {
+      primaryDsaTrack.sections.forEach((sec) => {
         sec.subsections.forEach((sub) => {
           sub.items.forEach((it) => {
             const override = data.dsaItems[it.id];
@@ -721,7 +724,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           });
         });
       });
-    });
+    }
 
     const dsaTotal = Math.max(1, flatDsa.length);
     const dsaPct = Math.round((dsaCompleted / dsaTotal) * 100);

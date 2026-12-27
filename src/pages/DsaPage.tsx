@@ -119,13 +119,24 @@ export const DsaPage: React.FC = () => {
             <button
               key={t.id}
               onClick={() => setSelectedTrackId(t.id)}
-              className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
                 selectedTrackId === t.id
                   ? 'bg-navy-900 text-cream-100 shadow-sm dark:bg-coral-500 dark:text-navy-950'
                   : 'text-navy-700 hover:text-navy-950 dark:text-cream-300 dark:hover:text-cream-100'
               }`}
             >
-              {t.title}
+              <span>{t.title}</span>
+              {t.id === 'track-advance' && (
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                    selectedTrackId === t.id
+                      ? 'bg-white/15 text-cream-100 dark:bg-navy-950/20 dark:text-navy-950'
+                      : 'bg-cream-200 text-navy-600 dark:bg-navy-800 dark:text-cream-300'
+                  }`}
+                >
+                  Optional
+                </span>
+              )}
             </button>
           ))}
         </div>
