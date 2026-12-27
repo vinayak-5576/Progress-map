@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ChevronDown, ChevronRight, CheckCircle2, Folder, FolderOpen } from 'lucide-react';
 import { DsaSection } from '../../types';
 import { DsaSubsectionAccordion } from './DsaSubsectionAccordion';
@@ -47,37 +47,6 @@ export const DsaSectionAccordion: React.FC<DsaSectionAccordionProps> = ({
 
   const percentage = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
   const isSectionDone = totalItems > 0 && completedItems === totalItems;
-
-  // Determine which subsection is currently active / running
-  const activeSubId = useMemo(() => {
-    let inProgressSubId: string | null = null;
-    let firstUnfinishedSubId: string | null = null;
-
-    for (const sub of section.subsections) {
-      let isSubDone = true;
-      let hasSubInProgress = false;
-
-      for (const item of sub.items) {
-        const userOverride = data?.dsaItems[item.id];
-        const status = userOverride?.status || item.status;
-        if (status === 'in_progress') {
-          hasSubInProgress = true;
-        }
-        if (status !== 'completed') {
-          isSubDone = false;
-        }
-      }
-
-      if (hasSubInProgress && !inProgressSubId) {
-        inProgressSubId = sub.id;
-      }
-      if (!isSubDone && !firstUnfinishedSubId) {
-        firstUnfinishedSubId = sub.id;
-      }
-    }
-
-    return inProgressSubId || firstUnfinishedSubId;
-  }, [section.subsections, data?.dsaItems]);
 
   return (
     <div className="rounded-3xl border border-cream-300/80 bg-cream-50 shadow-soft overflow-hidden dark:border-navy-800 dark:bg-navy-900 transition-colors">
@@ -143,13 +112,11 @@ export const DsaSectionAccordion: React.FC<DsaSectionAccordionProps> = ({
       {isOpen && (
         <div className="p-4 sm:p-5 pt-0 space-y-3 border-t border-cream-200/70 dark:border-navy-800/80">
           {section.subsections.map((sub) => {
-            const isSubActive = sub.id === activeSubId;
+            const hasActiveFilter = Boolean(searchQuery.trim()) || statusFilter !== 'all';
             const shouldExpandSub =
               expandAllOverride !== null
                 ? expandAllOverride
-                : searchQuery.trim()
-                ? true
-                : isSubActive;
+                : hasActiveFilter;
 
             return (
               <DsaSubsectionAccordion

@@ -26,41 +26,6 @@ export const DsaPage: React.FC = () => {
 
   const currentTrack = dsaTracks.find((t) => t.id === selectedTrackId) || dsaTracks[0];
 
-  // Find which section is currently active / running
-  const activeSectionId = useMemo(() => {
-    if (!currentTrack) return null;
-
-    let inProgressSecId: string | null = null;
-    let firstUnfinishedSecId: string | null = null;
-
-    for (const sec of currentTrack.sections) {
-      let isSecDone = true;
-      let hasSecInProgress = false;
-
-      for (const sub of sec.subsections) {
-        for (const item of sub.items) {
-          const userOverride = data?.dsaItems[item.id];
-          const status = userOverride?.status || item.status;
-          if (status === 'in_progress') {
-            hasSecInProgress = true;
-          }
-          if (status !== 'completed') {
-            isSecDone = false;
-          }
-        }
-      }
-
-      if (hasSecInProgress && !inProgressSecId) {
-        inProgressSecId = sec.id;
-      }
-      if (!isSecDone && !firstUnfinishedSecId) {
-        firstUnfinishedSecId = sec.id;
-      }
-    }
-
-    return inProgressSecId || firstUnfinishedSecId;
-  }, [currentTrack, data?.dsaItems]);
-
   // Calculate live statistics for current track
   const trackStats = useMemo(() => {
     if (!currentTrack) {
@@ -342,17 +307,15 @@ export const DsaPage: React.FC = () => {
       {/* 4. Collapsible Sections Tree */}
       <div className="space-y-4">
         {currentTrack?.sections.map((sec, idx) => {
-          const isSecActive = sec.id === activeSectionId;
+          const hasActiveFilter = Boolean(searchQuery.trim()) || statusFilter !== 'all';
           const shouldExpandSec =
             expandAllOverride !== null
               ? expandAllOverride
-              : searchQuery.trim()
-              ? true
-              : isSecActive;
+              : hasActiveFilter;
 
           return (
             <DsaSectionAccordion
-              key={`${currentTrack.id}-${sec.id}-${expandAllOverride ?? 'smart'}`}
+              key={`${currentTrack.id}-${sec.id}`}
               section={sec}
               sectionIndex={idx}
               searchQuery={searchQuery}
